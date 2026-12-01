@@ -1,5 +1,12 @@
 # Configurações Estritas de Produção (Profile: prod)
 spring:
+  datasource:
+    hikari:
+      # Pool dimensionado para Supabase Session Pooler / PaaS gratuito (evita estourar limite em redeploys)
+      minimum-idle: 1
+      maximum-pool-size: 5
+      idle-timeout: 120000
+      keepalive-time: 0
   jpa:
     show-sql: false
     hibernate:
