@@ -18,6 +18,7 @@ import {
   Repeat,
   Pencil,
   Sparkles,
+  CreditCard,
 } from 'lucide-react';
 import { Transaction, Category } from '../../types/financial';
 import { CategoryFilterDropdown } from '../CategoryFilterDropdown';
@@ -115,6 +116,8 @@ export interface StatementTableProps {
   uncategorizedCount: number;
   typeFilter: 'ALL' | 'INCOME' | 'EXPENSE';
   onTypeFilterChange: (type: 'ALL' | 'INCOME' | 'EXPENSE') => void;
+  activeInvoiceFilter?: { invoiceId: string; label: string } | null;
+  onClearInvoiceFilter?: () => void;
 
   // Ações em massa
   selectedTxIds: Set<string>;
@@ -160,6 +163,8 @@ export const StatementTable: React.FC<StatementTableProps> = ({
   uncategorizedCount,
   typeFilter,
   onTypeFilterChange,
+  activeInvoiceFilter = null,
+  onClearInvoiceFilter,
   selectedTxIds,
   onToggleSelectAll,
   onToggleSelectTx,
@@ -337,6 +342,19 @@ export const StatementTable: React.FC<StatementTableProps> = ({
               <span>{uncategorizedCount} sem categoria</span>
             </button>
           )}
+
+          {activeInvoiceFilter && onClearInvoiceFilter && (
+            <button
+              type="button"
+              onClick={onClearInvoiceFilter}
+              className="text-[11px] font-extrabold px-2.5 py-1 rounded-xl bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/50 flex items-center gap-1.5 hover:bg-[#1C4939] transition-colors ml-1"
+              title="Remover filtro desta fatura e mostrar todo o mês"
+            >
+              <CreditCard className="w-3 h-3 shrink-0" />
+              <span>{activeInvoiceFilter.label}</span>
+              <X className="w-3 h-3 stroke-[2.8]" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -483,6 +501,15 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                           onChange={(newDate) => onInlineUpdateDate(tx, newDate)}
                           disabled={inlineUpdatingTxId === tx.id}
                         />
+                        {tx.invoiceId && tx.settlementDate && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#F7EFE0] dark:bg-[#16382E] text-[#8A6619] dark:text-[#D4A94F] border border-[#D4A94F]/40 text-[9px] font-extrabold font-numeric whitespace-nowrap"
+                            title={`Compra no cartão alocada na fatura com vencimento em ${tx.settlementDate.split('-').reverse().join('/')}`}
+                          >
+                            <CreditCard className="h-2.5 w-2.5 shrink-0" />
+                            <span>Venc. {tx.settlementDate.slice(8, 10)}/{tx.settlementDate.slice(5, 7)}</span>
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -689,11 +716,22 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                           />
                         </td>
                         <td className="py-2 px-1.5 whitespace-nowrap">
-                          <InlineDatePicker
-                            value={tx.accrualDate}
-                            onChange={(newDate) => onInlineUpdateDate(tx, newDate)}
-                            disabled={inlineUpdatingTxId === tx.id}
-                          />
+                          <div className="flex flex-col items-start gap-1">
+                            <InlineDatePicker
+                              value={tx.accrualDate}
+                              onChange={(newDate) => onInlineUpdateDate(tx, newDate)}
+                              disabled={inlineUpdatingTxId === tx.id}
+                            />
+                            {tx.invoiceId && tx.settlementDate && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#F7EFE0] dark:bg-[#16382E] text-[#8A6619] dark:text-[#D4A94F] border border-[#D4A94F]/40 text-[9px] font-extrabold font-numeric"
+                                title={`Compra no cartão alocada na fatura com vencimento em ${tx.settlementDate.split('-').reverse().join('/')}`}
+                              >
+                                <CreditCard className="h-2.5 w-2.5 shrink-0" />
+                                <span>Fatura {tx.settlementDate.slice(8, 10)}/{tx.settlementDate.slice(5, 7)}</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2 px-2 text-slate-800 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">

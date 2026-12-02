@@ -19,7 +19,6 @@ import {
   Activity,
   PiggyBank,
   ArrowLeftRight,
-  CreditCard as CreditCardIcon,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
@@ -27,7 +26,7 @@ import { AccountModal } from './components/AccountModal';
 import { TransactionModal } from './components/TransactionModal';
 import { CreditCardModal } from './components/CreditCardModal';
 import { CreditCardPurchaseModal } from './components/CreditCardPurchaseModal';
-import { CreditCardsSection } from './components/CreditCardsSection';
+import { CreditCardsWidget, ActiveInvoiceFilter } from './components/CreditCardsWidget';
 import { ImportModal } from './components/ImportModal';
 import { AiTransactionModal } from './components/AiTransactionModal';
 import { AnalyticsSection } from './components/AnalyticsSection';
@@ -156,7 +155,7 @@ const CATEGORY_COLORS = [
   '#5A6B63', // Neutro Floresta
 ];
 
-type TabType = 'overview' | 'cards' | 'analytics' | 'recurring' | 'goals';
+type TabType = 'overview' | 'analytics' | 'recurring' | 'goals';
 
 const MainDashboard: React.FC = () => {
   const { user, token, isAuthenticated, logout } = useAuth();
@@ -181,7 +180,7 @@ const MainDashboard: React.FC = () => {
   // Abas de navegação estilo Duolingo sincronizadas com a URL (Deep-linking)
   const getInitialTab = (): TabType => {
     const hash = window.location.hash.replace('#', '').toLowerCase();
-    if (hash === 'cards' || hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
+    if (hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
       return hash as TabType;
     }
     return 'overview';
@@ -197,7 +196,7 @@ const MainDashboard: React.FC = () => {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '').toLowerCase();
-      if (hash === 'cards' || hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
+      if (hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
         setActiveTabState(hash as TabType);
       } else {
         setActiveTabState('overview');
@@ -219,6 +218,7 @@ const MainDashboard: React.FC = () => {
     localStorage.setItem('economia_real_accounting_basis', basis);
   };
   const [importPreselectedCardId, setImportPreselectedCardId] = useState<string | null>(null);
+  const [activeInvoiceFilter, setActiveInvoiceFilter] = useState<ActiveInvoiceFilter | null>(null);
 
   // Modo Escuro (Dark Mode) centralizado via ThemeContext
   const { isDarkMode } = useTheme();
@@ -572,21 +572,31 @@ const MainDashboard: React.FC = () => {
     return formatBRL(amount);
   };
 
-  // Base de transações de acordo com o filtro de período (mês selecionado ou todas)
+  // Base de transações de acordo com o filtro de período e o regime contábil ativo (Por Fatura/Caixa vs. Por Compra/Competência)
+  const getBasisDate = (t: Transaction) =>
+    accountingBasis === 'CASH' ? (t.settlementDate || t.accrualDate) : t.accrualDate;
+
   const baseTransactions = txFilterMode === 'month'
-    ? transactions.filter((t) => t.accrualDate && t.accrualDate.startsWith(selectedMonth))
+    ? transactions.filter((t) => {
+        const refDate = getBasisDate(t);
+        return Boolean(refDate && refDate.startsWith(selectedMonth));
+      })
     : transactions;
 
-  const monthTransactionsCount = transactions.filter(
-    (t) => t.accrualDate && t.accrualDate.startsWith(selectedMonth)
-  ).length;
+  const monthTransactionsCount = transactions.filter((t) => {
+    const refDate = getBasisDate(t);
+    return Boolean(refDate && refDate.startsWith(selectedMonth));
+  }).length;
 
   const uncategorizedCount = baseTransactions.filter(
     (t) => !t.categoryId && t.type !== 'TRANSFER' && t.type !== 'INVOICE_PAYMENT'
   ).length;
 
-  // Filtragem avançada com busca textual, categoria e tipo de movimentação
+  // Filtragem avançada com busca textual, categoria, fatura e tipo de movimentação
   const displayedTransactions = baseTransactions.filter((t) => {
+    if (activeInvoiceFilter && t.invoiceId !== activeInvoiceFilter.invoiceId) {
+      return false;
+    }
     if (showOnlyUncategorized && (t.categoryId || t.type === 'TRANSFER' || t.type === 'INVOICE_PAYMENT')) {
       return false;
     }
@@ -1018,7 +1028,12 @@ const MainDashboard: React.FC = () => {
               incomeCount={incomeTransactions.length}
               effectiveGlobalLimit={effectiveGlobalLimit}
               accountingBasis={accountingBasis}
-              onOpenCardsTab={() => setActiveTab('cards')}
+              onOpenCardsTab={() => {
+                setActiveTab('overview');
+                setTimeout(() => {
+                  document.getElementById('credit-cards-widget')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 80);
+              }}
               formatValue={formatValue}
             />
 
@@ -1033,22 +1048,6 @@ const MainDashboard: React.FC = () => {
               >
                 <Receipt className="w-4 h-4" />
                 <span>Extrato & Contas</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('cards')}
-                className={`btn-duo text-xs sm:text-sm px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl whitespace-nowrap flex items-center gap-2 shrink-0 snap-start ${activeTab === 'cards'
-                  ? 'btn-duo-green'
-                  : 'btn-duo-white'
-                  }`}
-              >
-                <CreditCardIcon className="w-4 h-4" />
-                <span>Cartões & Faturas</span>
-                {(summary.openInvoicesTotal ?? 0) > 0 && (
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-md bg-[#D4A94F]/20 text-[#D4A94F] border border-[#D4A94F]/40">
-                    {creditCards.length}
-                  </span>
-                )}
               </button>
 
               <button
@@ -1183,6 +1182,43 @@ const MainDashboard: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {/* Bloco 1.5: Cartões & Faturas (Resumo compacto integrado ao Extrato) */}
+                  <CreditCardsWidget
+                    token={token}
+                    creditCards={creditCards}
+                    accounts={accounts}
+                    selectedMonth={selectedMonth}
+                    refreshKey={cardsRefreshKey}
+                    activeInvoiceFilter={activeInvoiceFilter}
+                    onSelectInvoiceFilter={(filter, targetMonth) => {
+                      setActiveInvoiceFilter(filter);
+                      if (filter && targetMonth && targetMonth !== selectedMonth) {
+                        setSelectedMonth(targetMonth);
+                      }
+                      if (filter && accountingBasis !== 'CASH') {
+                        setAccountingBasis('CASH');
+                      }
+                    }}
+                    formatValue={formatValue}
+                    onOpenNewCardModal={() => {
+                      setEditingCard(null);
+                      setCardModalOpen(true);
+                    }}
+                    onEditCard={(card) => {
+                      setEditingCard(card);
+                      setCardModalOpen(true);
+                    }}
+                    onOpenNewPurchaseModal={() => setPurchaseModalOpen(true)}
+                    onOpenImportForCard={(cardId) => {
+                      setImportPreselectedCardId(cardId);
+                      setImportModalOpen(true);
+                    }}
+                    onRefreshDashboard={() => {
+                      setCardsRefreshKey((k) => k + 1);
+                      loadFinancialData({ reloadStatic: true });
+                    }}
+                  />
 
                   {/* Bloco 2: Meta Máxima de Gastos (Teto Mensal & IA) */}
                   <div id="tour-spending-limit-card" className="card-duo p-6 space-y-4">
@@ -1539,6 +1575,8 @@ const MainDashboard: React.FC = () => {
                   uncategorizedCount={uncategorizedCount}
                   typeFilter={typeFilter}
                   onTypeFilterChange={setTypeFilter}
+                  activeInvoiceFilter={activeInvoiceFilter}
+                  onClearInvoiceFilter={() => setActiveInvoiceFilter(null)}
                   selectedTxIds={selectedTxIds}
                   onToggleSelectAll={handleToggleSelectAll}
                   onToggleSelectTx={handleToggleSelectTx}
@@ -1556,32 +1594,6 @@ const MainDashboard: React.FC = () => {
                   onOpenCreateCategory={(tx: Transaction) => setQuickCategoryModal({ isOpen: true, targetTx: tx })}
                 />
               </div>
-            )}
-
-            {/* ABA 1.5: CARTÕES & FATURAS */}
-            {activeTab === 'cards' && (
-              <CreditCardsSection
-                token={token}
-                creditCards={creditCards}
-                accounts={accounts}
-                categories={categories}
-                refreshKey={cardsRefreshKey}
-                formatValue={formatValue}
-                onOpenNewCardModal={() => {
-                  setEditingCard(null);
-                  setCardModalOpen(true);
-                }}
-                onEditCard={(card) => {
-                  setEditingCard(card);
-                  setCardModalOpen(true);
-                }}
-                onOpenNewPurchaseModal={() => setPurchaseModalOpen(true)}
-                onOpenImportForCard={(cardId) => {
-                  setImportPreselectedCardId(cardId);
-                  setImportModalOpen(true);
-                }}
-                onRefreshDashboard={() => loadFinancialData({ reloadStatic: true })}
-              />
             )}
 
             {/* ABA 2: ANÁLISE & ORÇAMENTOS */}
