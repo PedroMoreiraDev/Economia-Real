@@ -25,7 +25,7 @@ import {
   Sliders
 } from 'lucide-react';
 
-export type TourTabType = 'overview' | 'analytics' | 'recurring' | 'goals';
+export type TourTabType = 'overview' | 'cards' | 'analytics' | 'recurring' | 'goals';
 type CornerPosition = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
 
 interface OnboardingTourModalProps {

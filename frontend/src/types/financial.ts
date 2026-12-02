@@ -33,7 +33,8 @@ export interface CreateCategoryPayload {
 
 export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'INVOICE_PAYMENT';
 export type TransactionStatus = 'PENDING' | 'COMPLETED' | 'REFUNDED';
-export type TransactionOrigin = 'MANUAL' | 'CSV_IMPORT' | 'OFX_IMPORT' | 'AI_TEXT' | 'AI_AUDIO';
+export type TransactionOrigin = 'MANUAL' | 'CSV_IMPORT' | 'OFX_IMPORT' | 'EXCEL_IMPORT' | 'AI_TEXT' | 'AI_AUDIO';
+export type AccountingBasis = 'CASH' | 'ACCRUAL';
 
 export interface Transaction {
   id: string;
@@ -44,6 +45,7 @@ export interface Transaction {
   description: string;
   accountId?: string;
   destinationAccountId?: string;
+  invoiceId?: string;
   categoryId?: string;
   status: TransactionStatus;
   origin: TransactionOrigin;
@@ -86,5 +88,8 @@ export interface FinancialSummary {
   totalExpense: number;
   netSavings: number;
   totalAccountBalance: number;
+  openInvoicesTotal?: number;
+  availableBalance?: number;
   transactionCount: number;
+  accountingBasis?: AccountingBasis;
 }

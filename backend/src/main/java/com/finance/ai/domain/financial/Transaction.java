@@ -23,9 +23,13 @@ public class Transaction {
     private final String description;
     private final UUID accountId;
     private final UUID destinationAccountId;
+    private final UUID invoiceId;
     private final UUID categoryId;
     private final TransactionStatus status;
     private final TransactionOrigin origin;
+    private final Integer installmentNumber;
+    private final Integer totalInstallments;
+    private final UUID parentTransactionId;
     private final String notes;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -35,6 +39,17 @@ public class Transaction {
                        UUID accountId, UUID destinationAccountId, UUID categoryId,
                        TransactionStatus status, TransactionOrigin origin, String notes,
                        Instant createdAt, Instant updatedAt) {
+        this(id, userId, type, amount, accrualDate, settlementDate, description,
+                accountId, destinationAccountId, null, categoryId, status, origin,
+                null, null, null, notes, createdAt, updatedAt);
+    }
+
+    public Transaction(UUID id, UUID userId, TransactionType type, BigDecimal amount,
+                       LocalDate accrualDate, LocalDate settlementDate, String description,
+                       UUID accountId, UUID destinationAccountId, UUID invoiceId, UUID categoryId,
+                       TransactionStatus status, TransactionOrigin origin,
+                       Integer installmentNumber, Integer totalInstallments, UUID parentTransactionId,
+                       String notes, Instant createdAt, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "ID da transação é obrigatório.");
         this.userId = Objects.requireNonNull(userId, "ID do usuário é obrigatório.");
         this.type = Objects.requireNonNull(type, "Tipo da transação é obrigatório.");
@@ -44,9 +59,13 @@ public class Transaction {
         this.description = validateDescription(description);
         this.accountId = accountId;
         this.destinationAccountId = destinationAccountId;
+        this.invoiceId = invoiceId;
         this.categoryId = categoryId;
         this.status = status != null ? status : TransactionStatus.COMPLETED;
         this.origin = origin != null ? origin : TransactionOrigin.MANUAL;
+        this.installmentNumber = installmentNumber;
+        this.totalInstallments = totalInstallments;
+        this.parentTransactionId = parentTransactionId;
         this.notes = notes;
         this.createdAt = Objects.requireNonNull(createdAt, "Data de criação é obrigatória.");
         this.updatedAt = updatedAt != null ? updatedAt : createdAt;
@@ -100,9 +119,13 @@ public class Transaction {
                 description != null ? description : this.description,
                 accountId,
                 destinationAccountId,
+                this.invoiceId,
                 categoryId,
                 this.status,
                 this.origin,
+                this.installmentNumber,
+                this.totalInstallments,
+                this.parentTransactionId,
                 notes,
                 this.createdAt,
                 Instant.now()
@@ -120,9 +143,38 @@ public class Transaction {
                 this.description,
                 this.accountId,
                 this.destinationAccountId,
+                this.invoiceId,
                 newCategoryId,
                 this.status,
                 this.origin,
+                this.installmentNumber,
+                this.totalInstallments,
+                this.parentTransactionId,
+                this.notes,
+                this.createdAt,
+                Instant.now()
+        );
+    }
+
+    public Transaction withInvoice(UUID newInvoiceId, Integer newInstallmentNumber,
+                                   Integer newTotalInstallments, UUID newParentTransactionId) {
+        return new Transaction(
+                this.id,
+                this.userId,
+                this.type,
+                this.amount,
+                this.accrualDate,
+                this.settlementDate,
+                this.description,
+                this.accountId,
+                this.destinationAccountId,
+                newInvoiceId,
+                this.categoryId,
+                this.status,
+                this.origin,
+                newInstallmentNumber,
+                newTotalInstallments,
+                newParentTransactionId,
                 this.notes,
                 this.createdAt,
                 Instant.now()
@@ -168,9 +220,13 @@ public class Transaction {
     public String getDescription() { return description; }
     public UUID getAccountId() { return accountId; }
     public UUID getDestinationAccountId() { return destinationAccountId; }
+    public UUID getInvoiceId() { return invoiceId; }
     public UUID getCategoryId() { return categoryId; }
     public TransactionStatus getStatus() { return status; }
     public TransactionOrigin getOrigin() { return origin; }
+    public Integer getInstallmentNumber() { return installmentNumber; }
+    public Integer getTotalInstallments() { return totalInstallments; }
+    public UUID getParentTransactionId() { return parentTransactionId; }
     public String getNotes() { return notes; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

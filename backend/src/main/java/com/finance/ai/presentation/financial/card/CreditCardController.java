@@ -1,6 +1,7 @@
 package com.finance.ai.presentation.financial.card;
 
 import com.finance.ai.application.financial.card.*;
+import com.finance.ai.domain.financial.Transaction;
 import com.finance.ai.domain.financial.card.CreditCard;
 import com.finance.ai.domain.financial.card.CreditCardInvoice;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
@@ -13,12 +14,14 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -48,20 +51,27 @@ public class CreditCardController {
     }
 
     @PostMapping
-    @Operation(summary = "Cadastra um novo cartão de crédito para o usuário")
+    @Operation(summary = "Cadastra um novo cartão de crédito para o usuário (com saldo opcional já acumulado na fatura aberta)")
     public ResponseEntity<CreditCardResponse> create(
             @AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CreateCardRequest request) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var card = createCreditCardUseCase.execute(
-                user.userId(),
-                request.name(),
-                request.creditLimit(),
-                request.closingDay(),
-                request.dueDay()
-        );
+        var card = (request.initialOpenInvoiceAmount() != null && request.initialOpenInvoiceAmount().compareTo(BigDecimal.ZERO) > 0)
+                ? createCreditCardUseCase.execute(
+                        user.userId(),
+                        request.name(),
+                        request.creditLimit(),
+                        request.closingDay(),
+                        request.dueDay(),
+                        request.initialOpenInvoiceAmount())
+                : createCreditCardUseCase.execute(
+                        user.userId(),
+                        request.name(),
+                        request.creditLimit(),
+                        request.closingDay(),
+                        request.dueDay());
 
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(card));
     }
@@ -100,15 +110,29 @@ public class CreditCardController {
     }
 
     @GetMapping("/{id}/invoices")
-    @Operation(summary = "Lista as faturas geradas de um cartão do usuário")
+    @Operation(summary = "Lista as faturas geradas de um cartão com total consolidado e valor restante")
     public ResponseEntity<List<InvoiceResponse>> listInvoices(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID id) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var invoices = listInvoicesUseCase.execute(user.userId(), id);
-        var response = invoices.stream().map(this::toInvoiceResponse).toList();
+        var summaries = listInvoicesUseCase.executeDetailed(user.userId(), id);
+        var response = summaries.stream().map(this::toInvoiceResponse).toList();
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{id}/invoices/{invoiceId}/transactions")
+    @Operation(summary = "Lista os lançamentos individuais pertencentes a uma fatura específica")
+    public ResponseEntity<List<InvoiceTransactionResponse>> listInvoiceTransactions(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @PathVariable UUID invoiceId) {
+
+        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+
+        var transactions = listInvoicesUseCase.listInvoiceTransactions(user.userId(), id, invoiceId);
+        var response = transactions.stream().map(this::toInvoiceTransactionResponse).toList();
         return ResponseEntity.ok(response);
     }
 
@@ -144,7 +168,8 @@ public class CreditCardController {
         );
     }
 
-    private InvoiceResponse toInvoiceResponse(CreditCardInvoice i) {
+    private InvoiceResponse toInvoiceResponse(ListInvoicesUseCase.InvoiceSummary s) {
+        var i = s.invoice();
         return new InvoiceResponse(
                 i.getId().toString(),
                 i.getCreditCardId().toString(),
@@ -152,8 +177,42 @@ public class CreditCardController {
                 i.getClosingDate().toString(),
                 i.getDueDate().toString(),
                 i.getStatus().name(),
+                s.totalAmount(),
                 i.getPaidAmount(),
+                s.remainingAmount(),
+                s.transactionCount(),
                 i.getPaidAt() != null ? i.getPaidAt().toString() : null
+        );
+    }
+
+    private InvoiceResponse toInvoiceResponse(CreditCardInvoice i) {
+        BigDecimal paid = i.getPaidAmount() != null ? i.getPaidAmount().setScale(2, RoundingMode.HALF_EVEN) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
+        return new InvoiceResponse(
+                i.getId().toString(),
+                i.getCreditCardId().toString(),
+                i.getReferenceMonth().toString(),
+                i.getClosingDate().toString(),
+                i.getDueDate().toString(),
+                i.getStatus().name(),
+                paid,
+                paid,
+                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN),
+                0,
+                i.getPaidAt() != null ? i.getPaidAt().toString() : null
+        );
+    }
+
+    private InvoiceTransactionResponse toInvoiceTransactionResponse(Transaction t) {
+        return new InvoiceTransactionResponse(
+                t.getId().toString(),
+                t.getDescription(),
+                t.getAmount(),
+                t.getAccrualDate().toString(),
+                t.getSettlementDate() != null ? t.getSettlementDate().toString() : null,
+                t.getCategoryId() != null ? t.getCategoryId().toString() : null,
+                t.getInstallmentNumber(),
+                t.getTotalInstallments(),
+                t.getNotes()
         );
     }
 
@@ -161,8 +220,13 @@ public class CreditCardController {
             @NotBlank String name,
             @NotNull @Positive BigDecimal creditLimit,
             @NotNull @Min(1) @Max(31) Integer closingDay,
-            @NotNull @Min(1) @Max(31) Integer dueDay
-    ) {}
+            @NotNull @Min(1) @Max(31) Integer dueDay,
+            @PositiveOrZero BigDecimal initialOpenInvoiceAmount
+    ) {
+        public CreateCardRequest(String name, BigDecimal creditLimit, Integer closingDay, Integer dueDay) {
+            this(name, creditLimit, closingDay, dueDay, null);
+        }
+    }
 
     public record CreatePurchaseRequest(
             @NotBlank String description,
@@ -196,7 +260,22 @@ public class CreditCardController {
             String closingDate,
             String dueDate,
             String status,
+            BigDecimal totalAmount,
             BigDecimal paidAmount,
+            BigDecimal remainingAmount,
+            int transactionCount,
             String paidAt
+    ) {}
+
+    public record InvoiceTransactionResponse(
+            String id,
+            String description,
+            BigDecimal amount,
+            String accrualDate,
+            String settlementDate,
+            String categoryId,
+            Integer installmentNumber,
+            Integer totalInstallments,
+            String notes
     ) {}
 }

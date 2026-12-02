@@ -1,10 +1,19 @@
 import { AnalyticsOverview } from '../types/analytics';
+import { AccountingBasis } from '../types/financial';
 
 import { API_BASE_URL } from './apiConfig';
 
-export async function fetchAnalyticsOverviewApi(token: string, month?: string): Promise<AnalyticsOverview> {
-  const url = month 
-    ? `${API_BASE_URL}/analytics/overview?month=${month}`
+export async function fetchAnalyticsOverviewApi(
+  token: string,
+  month?: string,
+  basis?: AccountingBasis
+): Promise<AnalyticsOverview> {
+  const params = new URLSearchParams();
+  if (month) params.append('month', month);
+  if (basis) params.append('basis', basis);
+  const query = params.toString();
+  const url = query
+    ? `${API_BASE_URL}/analytics/overview?${query}`
     : `${API_BASE_URL}/analytics/overview`;
 
   const res = await fetch(url, {

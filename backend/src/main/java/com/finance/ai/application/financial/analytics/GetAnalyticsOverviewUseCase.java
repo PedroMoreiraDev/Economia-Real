@@ -1,6 +1,7 @@
 package com.finance.ai.application.financial.analytics;
 
 import com.finance.ai.application.financial.analytics.dto.AnalyticsOverviewDto;
+import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.Category;
 import com.finance.ai.domain.financial.CategoryRepository;
 import com.finance.ai.domain.financial.Transaction;
@@ -35,6 +36,11 @@ public class GetAnalyticsOverviewUseCase {
     }
 
     public AnalyticsOverviewDto execute(UUID userId, LocalDate targetMonth) {
+        return execute(userId, targetMonth, AccountingBasis.ACCRUAL);
+    }
+
+    public AnalyticsOverviewDto execute(UUID userId, LocalDate targetMonth, AccountingBasis basis) {
+        AccountingBasis effectiveBasis = basis != null ? basis : AccountingBasis.ACCRUAL;
         LocalDate currentMonth = (targetMonth != null ? targetMonth : LocalDate.now()).withDayOfMonth(1);
         LocalDate today = LocalDate.now();
         boolean isCurrentMonth = currentMonth.getYear() == today.getYear() && currentMonth.getMonthValue() == today.getMonthValue();
@@ -46,7 +52,9 @@ public class GetAnalyticsOverviewUseCase {
             LocalDate start = m.withDayOfMonth(1);
             LocalDate end = m.withDayOfMonth(m.lengthOfMonth());
 
-            List<Transaction> txs = transactionRepository.findAllByUserIdAndPeriod(userId, start, end);
+            List<Transaction> txs = (effectiveBasis == AccountingBasis.CASH)
+                    ? transactionRepository.findAllByUserIdAndPeriod(userId, start, end, AccountingBasis.CASH)
+                    : transactionRepository.findAllByUserIdAndPeriod(userId, start, end);
 
             BigDecimal inc = BigDecimal.ZERO;
             BigDecimal exp = BigDecimal.ZERO;
@@ -79,7 +87,9 @@ public class GetAnalyticsOverviewUseCase {
         // 2. Distribuição por Categoria no Mês Atual
         LocalDate monthStart = currentMonth;
         LocalDate monthEnd = currentMonth.withDayOfMonth(currentMonth.lengthOfMonth());
-        List<Transaction> targetMonthTxs = transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd);
+        List<Transaction> targetMonthTxs = (effectiveBasis == AccountingBasis.CASH)
+                ? transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd, AccountingBasis.CASH)
+                : transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd);
 
         Map<UUID, Category> categoryMap = categoryRepository.findAllByUserIdOrSystemDefault(userId).stream()
                 .collect(Collectors.toMap(Category::getId, c -> c, (a, b) -> a));

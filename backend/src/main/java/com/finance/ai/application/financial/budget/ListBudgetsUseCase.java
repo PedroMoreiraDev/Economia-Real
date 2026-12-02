@@ -1,6 +1,7 @@
 package com.finance.ai.application.financial.budget;
 
 import com.finance.ai.application.financial.budget.dto.BudgetProgressDto;
+import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.Category;
 import com.finance.ai.domain.financial.CategoryRepository;
 import com.finance.ai.domain.financial.Transaction;
@@ -32,6 +33,11 @@ public class ListBudgetsUseCase {
     }
 
     public List<BudgetProgressDto> execute(UUID userId, LocalDate monthReference) {
+        return execute(userId, monthReference, AccountingBasis.ACCRUAL);
+    }
+
+    public List<BudgetProgressDto> execute(UUID userId, LocalDate monthReference, AccountingBasis basis) {
+        AccountingBasis effectiveBasis = basis != null ? basis : AccountingBasis.ACCRUAL;
         LocalDate normalizedMonth = (monthReference != null ? monthReference : LocalDate.now()).withDayOfMonth(1);
         LocalDate startDate = normalizedMonth;
         LocalDate endDate = normalizedMonth.plusMonths(1).minusDays(1);
@@ -78,7 +84,9 @@ public class ListBudgetsUseCase {
         Map<UUID, Category> categoryMap = categoryRepository.findAllByUserIdOrSystemDefault(userId).stream()
                 .collect(Collectors.toMap(Category::getId, c -> c, (a, b) -> a));
 
-        List<Transaction> monthTransactions = transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate);
+        List<Transaction> monthTransactions = (effectiveBasis == AccountingBasis.CASH)
+                ? transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, AccountingBasis.CASH)
+                : transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate);
 
         // Agrupar despesas primárias por categoria (por ID e por Nome Normalizado)
         Map<UUID, BigDecimal> expensesByCategoryId = new HashMap<>();

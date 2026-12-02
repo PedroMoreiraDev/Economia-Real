@@ -45,6 +45,9 @@ public class TransactionJpaEntity {
     @Column(name = "destination_account_id")
     private UUID destinationAccountId;
 
+    @Column(name = "invoice_id")
+    private UUID invoiceId;
+
     @Column(name = "category_id")
     private UUID categoryId;
 
@@ -55,6 +58,15 @@ public class TransactionJpaEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "origin", nullable = false, length = 20)
     private TransactionOrigin origin;
+
+    @Column(name = "installment_number")
+    private Integer installmentNumber;
+
+    @Column(name = "total_installments")
+    private Integer totalInstallments;
+
+    @Column(name = "parent_transaction_id")
+    private UUID parentTransactionId;
 
     @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "notes")
@@ -70,9 +82,10 @@ public class TransactionJpaEntity {
 
     public TransactionJpaEntity(UUID id, UUID userId, TransactionType type, BigDecimal amount,
                                 LocalDate accrualDate, LocalDate settlementDate, String description,
-                                UUID accountId, UUID destinationAccountId, UUID categoryId,
-                                TransactionStatus status, TransactionOrigin origin, String notes,
-                                Instant createdAt, Instant updatedAt) {
+                                UUID accountId, UUID destinationAccountId, UUID invoiceId, UUID categoryId,
+                                TransactionStatus status, TransactionOrigin origin,
+                                Integer installmentNumber, Integer totalInstallments, UUID parentTransactionId,
+                                String notes, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.userId = userId;
         this.type = type;
@@ -82,9 +95,13 @@ public class TransactionJpaEntity {
         this.description = description;
         this.accountId = accountId;
         this.destinationAccountId = destinationAccountId;
+        this.invoiceId = invoiceId;
         this.categoryId = categoryId;
         this.status = status;
         this.origin = origin;
+        this.installmentNumber = installmentNumber;
+        this.totalInstallments = totalInstallments;
+        this.parentTransactionId = parentTransactionId;
         this.notes = notes;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -99,9 +116,13 @@ public class TransactionJpaEntity {
     public String getDescription() { return description; }
     public UUID getAccountId() { return accountId; }
     public UUID getDestinationAccountId() { return destinationAccountId; }
+    public UUID getInvoiceId() { return invoiceId; }
     public UUID getCategoryId() { return categoryId; }
     public TransactionStatus getStatus() { return status; }
     public TransactionOrigin getOrigin() { return origin; }
+    public Integer getInstallmentNumber() { return installmentNumber; }
+    public Integer getTotalInstallments() { return totalInstallments; }
+    public UUID getParentTransactionId() { return parentTransactionId; }
     public String getNotes() { return notes; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

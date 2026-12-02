@@ -6,7 +6,8 @@ import {
   Transaction, 
   CreateTransactionPayload, 
   UpdateTransactionPayload,
-  FinancialSummary 
+  FinancialSummary,
+  AccountingBasis
 } from '../types/financial';
 
 import { API_BASE_URL } from './apiConfig';
@@ -68,11 +69,17 @@ export async function createCategoryApi(token: string, payload: CreateCategoryPa
 }
 
 // Transações
-export async function fetchTransactionsApi(token: string, startDate?: string, endDate?: string): Promise<Transaction[]> {
+export async function fetchTransactionsApi(
+  token: string,
+  startDate?: string,
+  endDate?: string,
+  basis?: AccountingBasis
+): Promise<Transaction[]> {
   let url = `${API_BASE_URL}/transactions`;
   const params = new URLSearchParams();
   if (startDate) params.append('startDate', startDate);
   if (endDate) params.append('endDate', endDate);
+  if (basis) params.append('basis', basis);
   if (params.toString()) url += `?${params.toString()}`;
 
   const res = await fetch(url, {
@@ -124,11 +131,17 @@ export async function deleteTransactionApi(
 }
 
 // Resumo Financeiro
-export async function fetchSummaryApi(token: string, startDate?: string, endDate?: string): Promise<FinancialSummary> {
+export async function fetchSummaryApi(
+  token: string,
+  startDate?: string,
+  endDate?: string,
+  basis?: AccountingBasis
+): Promise<FinancialSummary> {
   let url = `${API_BASE_URL}/transactions/summary`;
   const params = new URLSearchParams();
   if (startDate) params.append('startDate', startDate);
   if (endDate) params.append('endDate', endDate);
+  if (basis) params.append('basis', basis);
   if (params.toString()) url += `?${params.toString()}`;
 
   const res = await fetch(url, {

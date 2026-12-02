@@ -13,6 +13,7 @@ export interface CreateCardPayload {
   creditLimit: number;
   closingDay: number;
   dueDay: number;
+  initialOpenInvoiceAmount?: number;
 }
 
 export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID' | 'OVERDUE';
@@ -24,8 +25,23 @@ export interface CreditCardInvoice {
   closingDate: string;
   dueDate: string;
   status: InvoiceStatus;
+  totalAmount?: number;
   paidAmount: number;
+  remainingAmount?: number;
+  transactionCount?: number;
   paidAt?: string;
+}
+
+export interface InvoiceTransaction {
+  id: string;
+  description: string;
+  amount: number;
+  accrualDate: string;
+  settlementDate?: string;
+  categoryId?: string;
+  installmentNumber?: number;
+  totalInstallments?: number;
+  notes?: string;
 }
 
 export interface CreatePurchasePayload {

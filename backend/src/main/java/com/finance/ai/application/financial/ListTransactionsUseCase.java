@@ -1,5 +1,6 @@
 package com.finance.ai.application.financial;
 
+import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.Transaction;
 import com.finance.ai.domain.financial.TransactionRepository;
 import org.springframework.stereotype.Service;
@@ -27,9 +28,25 @@ public class ListTransactionsUseCase {
     }
 
     @Transactional(readOnly = true)
+    public List<Transaction> execute(UUID userId, LocalDate startDate, LocalDate endDate, AccountingBasis basis) {
+        if (startDate != null && endDate != null) {
+            return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, basis);
+        }
+        return transactionRepository.findAllByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<Transaction> executePaged(UUID userId, LocalDate startDate, LocalDate endDate, org.springframework.data.domain.Pageable pageable) {
         if (startDate != null && endDate != null) {
             return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, pageable);
+        }
+        return transactionRepository.findAllByUserId(userId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<Transaction> executePaged(UUID userId, LocalDate startDate, LocalDate endDate, AccountingBasis basis, org.springframework.data.domain.Pageable pageable) {
+        if (startDate != null && endDate != null) {
+            return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, basis, pageable);
         }
         return transactionRepository.findAllByUserId(userId, pageable);
     }

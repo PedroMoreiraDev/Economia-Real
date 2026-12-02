@@ -6,11 +6,18 @@ export async function uploadStatementApi(
   token: string,
   accountId: string | undefined | null,
   file: File,
-  isCreditCard?: boolean
+  isCreditCard?: boolean,
+  creditCardId?: string | null,
+  invoiceMonth?: string | null
 ): Promise<ImportStatementResult> {
   const formData = new FormData();
-  if (accountId) {
+  if (creditCardId) {
+    formData.append('creditCardId', creditCardId);
+  } else if (accountId) {
     formData.append('accountId', accountId);
+  }
+  if (invoiceMonth) {
+    formData.append('invoiceMonth', invoiceMonth);
   }
   formData.append('file', file);
   if (isCreditCard !== undefined) {

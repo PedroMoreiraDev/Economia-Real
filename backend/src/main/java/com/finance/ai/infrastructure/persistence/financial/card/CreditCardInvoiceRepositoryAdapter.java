@@ -5,6 +5,7 @@ import com.finance.ai.domain.financial.card.CreditCardInvoiceRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,17 @@ class CreditCardInvoiceRepositoryAdapter implements CreditCardInvoiceRepository 
     @Override
     public List<CreditCardInvoice> findAllByCreditCardId(UUID creditCardId) {
         return jpa.findAllByCreditCardIdOrderByReferenceMonthDesc(creditCardId)
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<CreditCardInvoice> findAllByCreditCardIdIn(Collection<UUID> creditCardIds) {
+        if (creditCardIds == null || creditCardIds.isEmpty()) {
+            return List.of();
+        }
+        return jpa.findAllByCreditCardIdInOrderByReferenceMonthDesc(creditCardIds)
                 .stream()
                 .map(this::toDomain)
                 .toList();

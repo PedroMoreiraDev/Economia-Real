@@ -19,6 +19,7 @@ import {
   Activity,
   PiggyBank,
   ArrowLeftRight,
+  CreditCard as CreditCardIcon,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
@@ -26,6 +27,7 @@ import { AccountModal } from './components/AccountModal';
 import { TransactionModal } from './components/TransactionModal';
 import { CreditCardModal } from './components/CreditCardModal';
 import { CreditCardPurchaseModal } from './components/CreditCardPurchaseModal';
+import { CreditCardsSection } from './components/CreditCardsSection';
 import { ImportModal } from './components/ImportModal';
 import { AiTransactionModal } from './components/AiTransactionModal';
 import { AnalyticsSection } from './components/AnalyticsSection';
@@ -66,7 +68,8 @@ import {
   Category,
   Transaction,
   TransactionType,
-  FinancialSummary
+  FinancialSummary,
+  AccountingBasis
 } from './types/financial';
 import {
   CreditCard
@@ -153,7 +156,7 @@ const CATEGORY_COLORS = [
   '#5A6B63', // Neutro Floresta
 ];
 
-type TabType = 'overview' | 'analytics' | 'recurring' | 'goals';
+type TabType = 'overview' | 'cards' | 'analytics' | 'recurring' | 'goals';
 
 const MainDashboard: React.FC = () => {
   const { user, token, isAuthenticated, logout } = useAuth();
@@ -178,7 +181,7 @@ const MainDashboard: React.FC = () => {
   // Abas de navegação estilo Duolingo sincronizadas com a URL (Deep-linking)
   const getInitialTab = (): TabType => {
     const hash = window.location.hash.replace('#', '').toLowerCase();
-    if (hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
+    if (hash === 'cards' || hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
       return hash as TabType;
     }
     return 'overview';
@@ -194,7 +197,7 @@ const MainDashboard: React.FC = () => {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.replace('#', '').toLowerCase();
-      if (hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
+      if (hash === 'cards' || hash === 'analytics' || hash === 'recurring' || hash === 'goals') {
         setActiveTabState(hash as TabType);
       } else {
         setActiveTabState('overview');
@@ -204,9 +207,18 @@ const MainDashboard: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Navegação de Mês e Filtros Temporais Globais
+  // Navegação de Mês, Regime Contábil (Por Fatura / Caixa vs. Por Compra / Competência) e Filtros Temporais Globais
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthStr());
   const [txFilterMode, setTxFilterMode] = useState<'month' | 'all'>('month');
+  const [accountingBasis, setAccountingBasisState] = useState<AccountingBasis>(() => {
+    const stored = localStorage.getItem('economia_real_accounting_basis');
+    return stored === 'ACCRUAL' ? 'ACCRUAL' : 'CASH';
+  });
+  const setAccountingBasis = (basis: AccountingBasis) => {
+    setAccountingBasisState(basis);
+    localStorage.setItem('economia_real_accounting_basis', basis);
+  };
+  const [importPreselectedCardId, setImportPreselectedCardId] = useState<string | null>(null);
 
   // Modo Escuro (Dark Mode) centralizado via ThemeContext
   const { isDarkMode } = useTheme();
@@ -410,10 +422,10 @@ const MainDashboard: React.FC = () => {
                                creditCardsRef.current.length === 0;
 
       const dynamicPromises = [
-        fetchTransactionsApi(token, isAllTx ? undefined : startDate, isAllTx ? undefined : endDate),
-        fetchSummaryApi(token, startDate, endDate),
-        fetchBudgetsApi(token, monthParam),
-        fetchAnalyticsOverviewApi(token, monthParam),
+        fetchTransactionsApi(token, isAllTx ? undefined : startDate, isAllTx ? undefined : endDate, accountingBasis),
+        fetchSummaryApi(token, startDate, endDate, accountingBasis),
+        fetchBudgetsApi(token, monthParam, accountingBasis),
+        fetchAnalyticsOverviewApi(token, monthParam, accountingBasis),
       ] as const;
 
       if (shouldLoadStatic) {
@@ -456,7 +468,7 @@ const MainDashboard: React.FC = () => {
     } finally {
       setLoadingData(false);
     }
-  }, [token, selectedMonth, txFilterMode]);
+  }, [token, selectedMonth, txFilterMode, accountingBasis]);
 
   const handlePrevMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number);
@@ -984,10 +996,12 @@ const MainDashboard: React.FC = () => {
 
             <div className="space-y-5 sm:space-y-8">
 
-            {/* Seletor Global de Mês Modularizado */}
+            {/* Seletor Global de Mês e Regime Contábil (Caixa vs. Competência) */}
             <MonthSelector
               selectedMonth={selectedMonth}
               isCurrentMonth={isCurrentMonth}
+              accountingBasis={accountingBasis}
+              onChangeAccountingBasis={setAccountingBasis}
               formatMonthLabel={formatMonthLabel}
               getCurrentMonthStr={getCurrentMonthStr}
               onPrevMonth={handlePrevMonth}
@@ -996,15 +1010,17 @@ const MainDashboard: React.FC = () => {
               onSelectMonthInput={handleSelectMonthInput}
             />
 
-            {/* 4 Cards de Métricas Principais (Modularizado) */}
+            {/* 4 Cards de Métricas Principais + Posição Patrimonial (Saldo Livre Real) */}
             <KpiSummaryCards
               summary={summary}
               incomeCount={incomeTransactions.length}
               effectiveGlobalLimit={effectiveGlobalLimit}
+              accountingBasis={accountingBasis}
+              onOpenCardsTab={() => setActiveTab('cards')}
               formatValue={formatValue}
             />
 
-            {/* Abas de Navegação Estilo Duolingo (Pílulas Táteis 3D com Rolagem Fluida) */}
+            {/* Abas de Navegação */}
             <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none snap-x touch-pan-x">
               <button
                 onClick={() => setActiveTab('overview')}
@@ -1015,6 +1031,22 @@ const MainDashboard: React.FC = () => {
               >
                 <Receipt className="w-4 h-4" />
                 <span>Extrato & Contas</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('cards')}
+                className={`btn-duo text-xs sm:text-sm px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl whitespace-nowrap flex items-center gap-2 shrink-0 snap-start ${activeTab === 'cards'
+                  ? 'btn-duo-green'
+                  : 'btn-duo-white'
+                  }`}
+              >
+                <CreditCardIcon className="w-4 h-4" />
+                <span>Cartões & Faturas</span>
+                {(summary.openInvoicesTotal ?? 0) > 0 && (
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-md bg-[#D4A94F]/20 text-[#D4A94F] border border-[#D4A94F]/40">
+                    {creditCards.length}
+                  </span>
+                )}
               </button>
 
               <button
@@ -1524,6 +1556,24 @@ const MainDashboard: React.FC = () => {
               </div>
             )}
 
+            {/* ABA 1.5: CARTÕES & FATURAS */}
+            {activeTab === 'cards' && (
+              <CreditCardsSection
+                token={token}
+                creditCards={creditCards}
+                accounts={accounts}
+                categories={categories}
+                formatValue={formatValue}
+                onOpenNewCardModal={() => setCardModalOpen(true)}
+                onOpenNewPurchaseModal={() => setPurchaseModalOpen(true)}
+                onOpenImportForCard={(cardId) => {
+                  setImportPreselectedCardId(cardId);
+                  setImportModalOpen(true);
+                }}
+                onRefreshDashboard={() => loadFinancialData({ reloadStatic: true })}
+              />
+            )}
+
             {/* ABA 2: ANÁLISE & ORÇAMENTOS */}
             {activeTab === 'analytics' && (
               <div id="tour-analytics-tab-content">
@@ -1753,8 +1803,14 @@ const MainDashboard: React.FC = () => {
 
       <ImportModal
         isOpen={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
+        onClose={() => {
+          setImportModalOpen(false);
+          setImportPreselectedCardId(null);
+        }}
         accounts={accounts}
+        creditCards={creditCards}
+        preselectedCardId={importPreselectedCardId}
+        onOpenNewCardModal={() => setCardModalOpen(true)}
         onImportCompleted={(importedMonth?: string) => {
           if (importedMonth) {
             setSelectedMonth(importedMonth);

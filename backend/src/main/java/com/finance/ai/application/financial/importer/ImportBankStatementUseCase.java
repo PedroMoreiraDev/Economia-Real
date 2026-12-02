@@ -7,7 +7,13 @@ import com.finance.ai.domain.financial.Transaction;
 import com.finance.ai.domain.financial.TransactionOrigin;
 import com.finance.ai.domain.financial.TransactionRepository;
 import com.finance.ai.domain.financial.TransactionType;
+import com.finance.ai.domain.financial.card.CreditCard;
+import com.finance.ai.domain.financial.card.CreditCardInvoice;
+import com.finance.ai.domain.financial.card.CreditCardInvoiceRepository;
+import com.finance.ai.domain.financial.card.CreditCardRepository;
+import com.finance.ai.domain.financial.card.InvoiceCycleCalculator;
 import com.finance.ai.domain.financial.importer.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +21,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +36,8 @@ public class ImportBankStatementUseCase {
     private final TransactionRepository transactionRepository;
     private final ImportBatchRepository importBatchRepository;
     private final MerchantCategoryClassifier merchantCategoryClassifier;
+    private final CreditCardRepository creditCardRepository;
+    private final CreditCardInvoiceRepository invoiceRepository;
     private final OfxParser ofxParser = new OfxParser();
     private final CsvParser csvParser = new CsvParser();
     private final ExcelParser excelParser = new ExcelParser();
@@ -35,34 +45,66 @@ public class ImportBankStatementUseCase {
     private final InstallmentDetector installmentDetector = new InstallmentDetector();
 
     public ImportBankStatementUseCase(AccountRepository accountRepository,
-                                     TransactionRepository transactionRepository,
-                                     ImportBatchRepository importBatchRepository,
-                                     MerchantCategoryClassifier merchantCategoryClassifier) {
+                                      TransactionRepository transactionRepository,
+                                      ImportBatchRepository importBatchRepository,
+                                      MerchantCategoryClassifier merchantCategoryClassifier) {
+        this(accountRepository, transactionRepository, importBatchRepository, merchantCategoryClassifier, null, null);
+    }
+
+    @Autowired
+    public ImportBankStatementUseCase(AccountRepository accountRepository,
+                                      TransactionRepository transactionRepository,
+                                      ImportBatchRepository importBatchRepository,
+                                      MerchantCategoryClassifier merchantCategoryClassifier,
+                                      @Autowired(required = false) CreditCardRepository creditCardRepository,
+                                      @Autowired(required = false) CreditCardInvoiceRepository invoiceRepository) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.importBatchRepository = importBatchRepository;
         this.merchantCategoryClassifier = merchantCategoryClassifier;
+        this.creditCardRepository = creditCardRepository;
+        this.invoiceRepository = invoiceRepository;
     }
 
     @Transactional
     public ImportStatementResult execute(UUID userId, UUID accountId, String fileName, byte[] fileBytes) throws IOException {
-        return execute(userId, accountId, fileName, fileBytes, null);
+        return execute(userId, accountId, null, null, fileName, fileBytes, null);
     }
 
     @Transactional
     public ImportStatementResult execute(UUID userId, UUID accountId, String fileName, byte[] fileBytes, Boolean isCreditCard) throws IOException {
-        UUID targetAccountId = accountId;
-        if (targetAccountId == null) {
-            var userAccounts = accountRepository.findAllByUserId(userId);
-            if (!userAccounts.isEmpty()) {
-                targetAccountId = userAccounts.get(0).getId();
-            } else {
-                var defaultAccount = Account.create(userId, "Conta Principal", AccountType.CHECKING, BigDecimal.ZERO);
-                targetAccountId = accountRepository.save(defaultAccount).getId();
+        return execute(userId, accountId, null, null, fileName, fileBytes, isCreditCard);
+    }
+
+    @Transactional
+    public ImportStatementResult execute(UUID userId, UUID accountId, UUID creditCardId, LocalDate invoiceReferenceMonth,
+                                         String fileName, byte[] fileBytes, Boolean isCreditCard) throws IOException {
+        CreditCard targetCard = null;
+        UUID targetAccountId = null;
+
+        if (creditCardId != null) {
+            if (creditCardRepository == null || invoiceRepository == null) {
+                throw new IllegalStateException("Módulo de cartões de crédito indisponível para importação.");
+            }
+            targetCard = creditCardRepository.findByIdAndUserId(creditCardId, userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Cartão de crédito não encontrado ou não pertence ao usuário."));
+            if (!targetCard.isActive()) {
+                throw new IllegalStateException("O cartão de crédito selecionado está inativo.");
             }
         } else {
-            accountRepository.findByIdAndUserId(targetAccountId, userId)
-                    .orElseThrow(() -> new IllegalArgumentException("Conta de destino não encontrada ou não pertence ao usuário."));
+            targetAccountId = accountId;
+            if (targetAccountId == null) {
+                var userAccounts = accountRepository.findAllByUserId(userId);
+                if (!userAccounts.isEmpty()) {
+                    targetAccountId = userAccounts.get(0).getId();
+                } else {
+                    var defaultAccount = Account.create(userId, "Conta Principal", AccountType.CHECKING, BigDecimal.ZERO);
+                    targetAccountId = accountRepository.save(defaultAccount).getId();
+                }
+            } else {
+                accountRepository.findByIdAndUserId(targetAccountId, userId)
+                        .orElseThrow(() -> new IllegalArgumentException("Conta de destino não encontrada ou não pertence ao usuário."));
+            }
         }
 
         String cleanName = (fileName != null ? fileName : "extrato.csv").toLowerCase().trim();
@@ -77,7 +119,10 @@ public class ImportBankStatementUseCase {
             fileType = "CSV";
         }
 
-        boolean detectedCard = Boolean.TRUE.equals(isCreditCard) || (isCreditCard == null && isCardFileName(cleanName)) || "PDF".equals(fileType);
+        boolean detectedCard = targetCard != null
+                || Boolean.TRUE.equals(isCreditCard)
+                || (isCreditCard == null && isCardFileName(cleanName))
+                || "PDF".equals(fileType);
 
         List<ParsedTransactionItem> parsedItems;
         try (InputStream is = new ByteArrayInputStream(fileBytes)) {
@@ -100,18 +145,18 @@ public class ImportBankStatementUseCase {
             );
         }
 
-        // Carrega transações existentes do usuário para deduplicação inteligente e conciliação de parcelas
         var existingTransactions = transactionRepository.findAllByUserId(userId);
         Set<String> existingSignatures = new HashSet<>();
-        java.util.Map<String, Transaction> existingInstallmentMap = new java.util.HashMap<>();
+        Map<String, Transaction> existingInstallmentMap = new HashMap<>();
 
         for (var tx : existingTransactions) {
-            if (targetAccountId.equals(tx.getAccountId()) || tx.getAccountId() == null) {
-                // Assinatura exata: data|valor|descrição simplificada
+            boolean matchesScope = (targetCard != null)
+                    ? (tx.getInvoiceId() != null || tx.getAccountId() == null)
+                    : (targetAccountId.equals(tx.getAccountId()) || tx.getAccountId() == null);
+            if (matchesScope) {
                 String sig = tx.getAccrualDate() + "|" + tx.getAmount() + "|" + tx.getDescription().toLowerCase().trim();
                 existingSignatures.add(sig);
 
-                // Assinatura canônica de parcela: ano-mês|valor|cleanMerchant|parcela/total
                 var matchOpt = installmentDetector.detect(tx.getDescription());
                 if (matchOpt.isPresent()) {
                     var m = matchOpt.get();
@@ -124,22 +169,29 @@ public class ImportBankStatementUseCase {
 
         int importedCount = 0;
         int skippedCount = 0;
+        int invoicePaymentsDetected = 0;
         var batchId = UUID.randomUUID();
-        java.util.Map<String, UUID> batchRecurringGroupIds = new java.util.HashMap<>();
+        Map<String, UUID> batchRecurringGroupIds = new HashMap<>();
+        Map<LocalDate, CreditCardInvoice> invoiceCache = new HashMap<>();
 
         for (var item : parsedItems) {
             String itemSig = item.date() + "|" + item.amount() + "|" + item.description().toLowerCase().trim();
 
             TransactionType type;
-            if (item.isExpense()) {
+            if (isInvoicePaymentDescription(item.description())) {
+                // Prevenção crítica de dupla contagem: tanto em débito de conta corrente quanto em crédito de fatura
+                type = TransactionType.INVOICE_PAYMENT;
+                invoicePaymentsDetected++;
+            } else if (item.isExpense()) {
                 type = TransactionType.EXPENSE;
             } else {
-                // Se for pagamento de fatura, registra como INVOICE_PAYMENT para prevenir distorção e dupla contagem
-                if (isInvoicePaymentDescription(item.description())) {
-                    type = TransactionType.INVOICE_PAYMENT;
-                } else {
-                    type = TransactionType.INCOME;
-                }
+                type = TransactionType.INCOME;
+            }
+
+            // Em fatura de cartão, linhas de pagamento da fatura anterior já são liquidadas pela conta corrente
+            if (targetCard != null && type == TransactionType.INVOICE_PAYMENT) {
+                skippedCount++;
+                continue;
             }
 
             var origin = switch (fileType) {
@@ -153,7 +205,6 @@ public class ImportBankStatementUseCase {
                 categoryId = merchantCategoryClassifier.resolveCategoryId(userId, item.description());
             }
 
-            // Identifica se este item é uma compra parcelada (ex: Havan 3/5 ou Parcela 5/6)
             var itemMatchOpt = (detectedCard || type == TransactionType.EXPENSE)
                     ? installmentDetector.detect(item.description())
                     : java.util.Optional.<InstallmentDetector.InstallmentMatch>empty();
@@ -173,14 +224,24 @@ public class ImportBankStatementUseCase {
                 }
             }
 
+            // Se destino for Cartão de Crédito, resolve a fatura correta pelo ciclo de fechamento (ou mês informado)
+            CreditCardInvoice resolvedInvoice = null;
+            LocalDate resolvedInvoiceMonth = null;
+            if (targetCard != null && type == TransactionType.EXPENSE) {
+                resolvedInvoiceMonth = (invoiceReferenceMonth != null)
+                        ? invoiceReferenceMonth.withDayOfMonth(1)
+                        : InvoiceCycleCalculator.resolveInvoiceMonth(item.date(), targetCard.getClosingDay());
+                resolvedInvoice = getOrCreateInvoiceCached(targetCard, resolvedInvoiceMonth, invoiceCache);
+            }
+
+            LocalDate settlementDate = resolvedInvoice != null ? resolvedInvoice.getDueDate() : item.date();
+
             boolean isExactDuplicate = existingSignatures.contains(itemSig);
             boolean isInstallmentDuplicate = canonicalSig != null && existingInstallmentMap.containsKey(canonicalSig);
 
             if (isExactDuplicate || isInstallmentDuplicate) {
-                // Lançamento já existe no banco de dados para este mês!
                 skippedCount++;
 
-                // Se era uma projeção automática prévia do mês anterior, atualiza para lançamento oficial com a data exata da fatura
                 if (isInstallmentDuplicate) {
                     var existingTx = existingInstallmentMap.get(canonicalSig);
                     if (existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente")) {
@@ -191,19 +252,26 @@ public class ImportBankStatementUseCase {
                                 existingTx.getType(),
                                 existingTx.getAmount(),
                                 item.date(),
-                                item.date(),
+                                settlementDate,
                                 item.description(),
-                                existingTx.getAccountId(),
+                                targetCard != null ? null : existingTx.getAccountId(),
                                 existingTx.getDestinationAccountId(),
                                 existingTx.getCategoryId(),
                                 notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "") + " [Conciliado com fatura]"
                         );
+                        if (resolvedInvoice != null) {
+                            updated = updated.withInvoice(
+                                    resolvedInvoice.getId(),
+                                    itemMatchOpt.get().current(),
+                                    itemMatchOpt.get().total(),
+                                    existingTx.getParentTransactionId()
+                            );
+                        }
                         transactionRepository.save(updated);
                         existingInstallmentMap.put(canonicalSig, updated);
                     }
                 }
             } else {
-                // Cria o lançamento atual no mês da fatura
                 String notesPrefix = (recurringGroupId != null)
                         ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
                         : "";
@@ -213,7 +281,7 @@ public class ImportBankStatementUseCase {
                         type,
                         item.amount(),
                         item.date(),
-                        item.date(),
+                        settlementDate,
                         item.description(),
                         targetAccountId,
                         null,
@@ -221,6 +289,12 @@ public class ImportBankStatementUseCase {
                         origin,
                         notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "")
                 );
+
+                if (resolvedInvoice != null) {
+                    Integer instNum = itemMatchOpt.map(InstallmentDetector.InstallmentMatch::current).orElse(null);
+                    Integer instTot = itemMatchOpt.map(InstallmentDetector.InstallmentMatch::total).orElse(null);
+                    transaction = transaction.withInvoice(resolvedInvoice.getId(), instNum, instTot, null);
+                }
 
                 transactionRepository.save(transaction);
                 existingSignatures.add(itemSig);
@@ -230,32 +304,35 @@ public class ImportBankStatementUseCase {
                 importedCount++;
             }
 
-            // PROJEÇÃO DE PARCELAS FUTURAS:
-            // Se for compra parcelada (ex: Havan 3/5 ou Parcela 5/6), já lança nos meses seguintes como recorrente
-            // as parcelas que faltam para pagar por completo se elas ainda não existirem no banco de dados!
+            // PROJEÇÃO DE PARCELAS FUTURAS
             if (itemMatchOpt.isPresent() && type == TransactionType.EXPENSE) {
                 var m = itemMatchOpt.get();
                 if (m.current() < m.total()) {
                     for (int p = m.current() + 1; p <= m.total(); p++) {
                         int monthsAhead = p - m.current();
-                        java.time.LocalDate futureDate = item.date().plusMonths(monthsAhead);
+                        LocalDate futureDate = item.date().plusMonths(monthsAhead);
                         String futureDesc = installmentDetector.generateNextInstallmentDescription(item.description(), m, p);
                         var futureYm = java.time.YearMonth.from(futureDate);
                         String futureCanonicalSig = futureYm + "|" + item.amount() + "|" + m.cleanMerchant() + "|" + p + "/" + m.total();
                         String futureExactSig = futureDate + "|" + item.amount() + "|" + futureDesc.toLowerCase().trim();
 
-                        // Prevenção de duplicidade: só projeta se a parcela daquele mês futuro ainda NÃO existir!
                         if (!existingInstallmentMap.containsKey(futureCanonicalSig) && !existingSignatures.contains(futureExactSig)) {
                             String futureNotesPrefix = (recurringGroupId != null)
                                     ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + p + "/" + m.total() + ") | "
                                     : "";
+
+                            CreditCardInvoice futureInvoice = null;
+                            if (targetCard != null && resolvedInvoiceMonth != null) {
+                                futureInvoice = getOrCreateInvoiceCached(targetCard, resolvedInvoiceMonth.plusMonths(monthsAhead), invoiceCache);
+                            }
+                            LocalDate futureSettlement = futureInvoice != null ? futureInvoice.getDueDate() : futureDate;
 
                             var futureTx = Transaction.create(
                                     userId,
                                     TransactionType.EXPENSE,
                                     item.amount(),
                                     futureDate,
-                                    futureDate,
+                                    futureSettlement,
                                     futureDesc,
                                     targetAccountId,
                                     null,
@@ -263,6 +340,9 @@ public class ImportBankStatementUseCase {
                                     origin,
                                     futureNotesPrefix + "Importado via " + fileType + " [Parcela futura " + p + "/" + m.total() + " projetada automaticamente]"
                             );
+                            if (futureInvoice != null) {
+                                futureTx = futureTx.withInvoice(futureInvoice.getId(), p, m.total(), null);
+                            }
 
                             transactionRepository.save(futureTx);
                             existingSignatures.add(futureExactSig);
@@ -274,11 +354,12 @@ public class ImportBankStatementUseCase {
             }
         }
 
-        // Registra o lote para auditoria
+        // Registra o lote para auditoria (vinculado à conta bancária ou ao cartão de crédito)
         var batch = new ImportBatch(
                 batchId,
                 userId,
                 targetAccountId,
+                targetCard != null ? targetCard.getId() : null,
                 cleanName,
                 fileType,
                 importedCount,
@@ -288,10 +369,14 @@ public class ImportBankStatementUseCase {
         );
         importBatchRepository.save(batch);
 
-        // Calcula o mês de referência predominante nos registros do arquivo
+        // Calcula o mês de referência predominante
         String referenceMonth = null;
         String referenceMonthDisplay = null;
-        if (!parsedItems.isEmpty()) {
+        if (targetCard != null && invoiceReferenceMonth != null) {
+            var ym = java.time.YearMonth.from(invoiceReferenceMonth);
+            referenceMonth = ym.toString();
+            referenceMonthDisplay = formatYearMonthPtBr(ym);
+        } else if (!parsedItems.isEmpty()) {
             var monthCounts = parsedItems.stream()
                     .filter(item -> item.date() != null)
                     .map(item -> java.time.YearMonth.from(item.date()))
@@ -299,36 +384,34 @@ public class ImportBankStatementUseCase {
 
             if (!monthCounts.isEmpty()) {
                 java.time.YearMonth predominantMonth = monthCounts.entrySet().stream()
-                        .max(java.util.Map.Entry.<java.time.YearMonth, Long>comparingByValue()
-                                .thenComparing(java.util.Map.Entry.comparingByKey()))
-                        .map(java.util.Map.Entry::getKey)
+                        .max(Map.Entry.<java.time.YearMonth, Long>comparingByValue()
+                                .thenComparing(Map.Entry.comparingByKey()))
+                        .map(Map.Entry::getKey)
                         .orElse(java.time.YearMonth.now());
 
                 referenceMonth = predominantMonth.toString();
-                String monthName = switch (predominantMonth.getMonthValue()) {
-                    case 1 -> "Janeiro";
-                    case 2 -> "Fevereiro";
-                    case 3 -> "Março";
-                    case 4 -> "Abril";
-                    case 5 -> "Maio";
-                    case 6 -> "Junho";
-                    case 7 -> "Julho";
-                    case 8 -> "Agosto";
-                    case 9 -> "Setembro";
-                    case 10 -> "Outubro";
-                    case 11 -> "Novembro";
-                    case 12 -> "Dezembro";
-                    default -> "";
-                };
-                referenceMonthDisplay = monthName + " de " + predominantMonth.getYear();
+                referenceMonthDisplay = formatYearMonthPtBr(predominantMonth);
             }
         }
 
-        String message = referenceMonthDisplay != null
-                ? String.format("Importação concluída: %d novos lançamentos em %s, %d duplicados ignorados.",
-                        importedCount, referenceMonthDisplay, skippedCount)
-                : String.format("Importação concluída: %d novos lançamentos importados, %d duplicados ignorados.",
-                        importedCount, skippedCount);
+        StringBuilder msg = new StringBuilder();
+        if (targetCard != null) {
+            msg.append(String.format("Fatura do cartão %s importada: %d lançamento(s) alocado(s)", targetCard.getName(), importedCount));
+            if (referenceMonthDisplay != null) {
+                msg.append(" em ").append(referenceMonthDisplay);
+            }
+            msg.append(String.format(", %d duplicado(s) ignorado(s).", skippedCount));
+        } else if (referenceMonthDisplay != null) {
+            msg.append(String.format("Importação concluída: %d novos lançamentos em %s, %d duplicados ignorados.",
+                    importedCount, referenceMonthDisplay, skippedCount));
+        } else {
+            msg.append(String.format("Importação concluída: %d novos lançamentos importados, %d duplicados ignorados.",
+                    importedCount, skippedCount));
+        }
+
+        if (invoicePaymentsDetected > 0 && targetCard == null) {
+            msg.append(String.format(" (%d pagamento(s) de fatura classificado(s) automaticamente para evitar dupla contagem.)", invoicePaymentsDetected));
+        }
 
         return new ImportStatementResult(
                 batchId,
@@ -336,10 +419,41 @@ public class ImportBankStatementUseCase {
                 fileType,
                 importedCount,
                 skippedCount,
-                message,
+                msg.toString(),
                 referenceMonth,
                 referenceMonthDisplay
         );
+    }
+
+    private CreditCardInvoice getOrCreateInvoiceCached(CreditCard card, LocalDate invoiceMonth, Map<LocalDate, CreditCardInvoice> cache) {
+        LocalDate normalized = invoiceMonth.withDayOfMonth(1);
+        return cache.computeIfAbsent(normalized, m ->
+                invoiceRepository.findByCreditCardIdAndReferenceMonth(card.getId(), m)
+                        .orElseGet(() -> {
+                            LocalDate closingDate = InvoiceCycleCalculator.resolveClosingDate(m, card.getClosingDay());
+                            LocalDate dueDate = InvoiceCycleCalculator.resolveDueDate(m, card.getClosingDay(), card.getDueDay());
+                            return invoiceRepository.save(CreditCardInvoice.create(card.getId(), m, closingDate, dueDate));
+                        })
+        );
+    }
+
+    private String formatYearMonthPtBr(java.time.YearMonth ym) {
+        String monthName = switch (ym.getMonthValue()) {
+            case 1 -> "Janeiro";
+            case 2 -> "Fevereiro";
+            case 3 -> "Março";
+            case 4 -> "Abril";
+            case 5 -> "Maio";
+            case 6 -> "Junho";
+            case 7 -> "Julho";
+            case 8 -> "Agosto";
+            case 9 -> "Setembro";
+            case 10 -> "Outubro";
+            case 11 -> "Novembro";
+            case 12 -> "Dezembro";
+            default -> "";
+        };
+        return monthName + " de " + ym.getYear();
     }
 
     private boolean isCardFileName(String name) {
@@ -358,9 +472,16 @@ public class ImportBankStatementUseCase {
         if (desc == null) return false;
         String lower = desc.toLowerCase();
         return lower.contains("pagamento de fatura")
+                || lower.contains("pagamento fatura")
                 || lower.contains("pagamento recebido")
                 || lower.contains("pagamento efetuado")
                 || lower.contains("pgto fatura")
+                || lower.contains("pagto fatura")
+                || lower.contains("pgto cartao")
+                || lower.contains("pgto cartão")
+                || lower.contains("deb aut fatura")
+                || lower.contains("debito automatico fatura")
+                || lower.contains("débito automático fatura")
                 || lower.contains("fatura paga");
     }
 

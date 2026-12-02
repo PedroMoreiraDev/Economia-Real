@@ -16,8 +16,11 @@ public class ImportBatchJpaEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "account_id", nullable = false)
+    @Column(name = "account_id")
     private UUID accountId;
+
+    @Column(name = "credit_card_id")
+    private UUID creditCardId;
 
     @Column(name = "file_name", nullable = false)
     private String fileName;
@@ -39,12 +42,13 @@ public class ImportBatchJpaEntity {
 
     protected ImportBatchJpaEntity() {}
 
-    public ImportBatchJpaEntity(UUID id, UUID userId, UUID accountId, String fileName,
+    public ImportBatchJpaEntity(UUID id, UUID userId, UUID accountId, UUID creditCardId, String fileName,
                                 String fileType, int importedCount, int skippedCount,
                                 String status, Instant createdAt) {
         this.id = id;
         this.userId = userId;
         this.accountId = accountId;
+        this.creditCardId = creditCardId;
         this.fileName = fileName;
         this.fileType = fileType;
         this.importedCount = importedCount;
@@ -56,6 +60,7 @@ public class ImportBatchJpaEntity {
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
     public UUID getAccountId() { return accountId; }
+    public UUID getCreditCardId() { return creditCardId; }
     public String getFileName() { return fileName; }
     public String getFileType() { return fileType; }
     public int getImportedCount() { return importedCount; }

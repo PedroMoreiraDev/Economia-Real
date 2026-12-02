@@ -2,6 +2,7 @@ import {
   CreditCard, 
   CreateCardPayload, 
   CreditCardInvoice, 
+  InvoiceTransaction,
   CreatePurchasePayload, 
   PurchaseResult, 
   PayInvoicePayload 
@@ -61,6 +62,17 @@ export async function fetchInvoicesApi(token: string, cardId: string): Promise<C
     headers: authHeaders(token),
   });
   return handleResponse<CreditCardInvoice[]>(res);
+}
+
+export async function fetchInvoiceTransactionsApi(
+  token: string,
+  cardId: string,
+  invoiceId: string
+): Promise<InvoiceTransaction[]> {
+  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}/invoices/${invoiceId}/transactions`, {
+    headers: authHeaders(token),
+  });
+  return handleResponse<InvoiceTransaction[]>(res);
 }
 
 export async function payInvoiceApi(token: string, invoiceId: string, payload: PayInvoicePayload): Promise<CreditCardInvoice> {

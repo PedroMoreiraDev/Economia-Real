@@ -1,0 +1,202 @@
+package com.finance.ai.application.financial.card;
+
+import com.finance.ai.application.financial.GetFinancialSummaryUseCase;
+import com.finance.ai.application.financial.importer.ImportBankStatementUseCase;
+import com.finance.ai.application.financial.importer.MerchantCategoryClassifier;
+import com.finance.ai.domain.financial.*;
+import com.finance.ai.domain.financial.card.*;
+import com.finance.ai.domain.financial.importer.ImportBatchRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Testes do Motor Profissional de Faturas, Caixa vs. Competência e Saldo Livre Real")
+class CreditCardInvoiceEngineTest {
+
+    @Mock private CreditCardRepository creditCardRepository;
+    @Mock private CreditCardInvoiceRepository invoiceRepository;
+    @Mock private TransactionRepository transactionRepository;
+    @Mock private AccountRepository accountRepository;
+    @Mock private ImportBatchRepository importBatchRepository;
+    @Mock private MerchantCategoryClassifier merchantCategoryClassifier;
+
+    @Test
+    @DisplayName("InvoiceCycleCalculator: fatura fecha dia 10 -> compras de 11/11 a 10/12 caem juntas em Dezembro, 11/12 vai para Janeiro")
+    void shouldResolveInvoiceMonthsCorrectlyAroundClosingDay10() {
+        // Compra em 05/11 -> fatura de Novembro (fecha 10/11)
+        assertThat(InvoiceCycleCalculator.resolveInvoiceMonth(LocalDate.of(2026, 11, 5), 10))
+                .isEqualTo(LocalDate.of(2026, 11, 1));
+
+        // Compra em 11/11 (após fechamento) -> fatura de Dezembro (fecha 10/12)
+        assertThat(InvoiceCycleCalculator.resolveInvoiceMonth(LocalDate.of(2026, 11, 11), 10))
+                .isEqualTo(LocalDate.of(2026, 12, 1));
+
+        // Compra em 01/12 e 10/12 -> fatura de Dezembro (fecha 10/12)
+        assertThat(InvoiceCycleCalculator.resolveInvoiceMonth(LocalDate.of(2026, 12, 1), 10))
+                .isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(InvoiceCycleCalculator.resolveInvoiceMonth(LocalDate.of(2026, 12, 10), 10))
+                .isEqualTo(LocalDate.of(2026, 12, 1));
+
+        // Compra em 11/12 -> fatura de Janeiro (fecha 10/01/2027)
+        assertThat(InvoiceCycleCalculator.resolveInvoiceMonth(LocalDate.of(2026, 12, 11), 10))
+                .isEqualTo(LocalDate.of(2027, 1, 1));
+
+        // Vencimento dia 17 (após fechamento dia 10): vence no mesmo mês
+        assertThat(InvoiceCycleCalculator.resolveDueDate(LocalDate.of(2026, 12, 1), 10, 17))
+                .isEqualTo(LocalDate.of(2026, 12, 17));
+
+        // Vencimento dia 05 (menor que fechamento dia 25): vence no mês seguinte
+        assertThat(InvoiceCycleCalculator.resolveDueDate(LocalDate.of(2026, 12, 1), 25, 5))
+                .isEqualTo(LocalDate.of(2027, 1, 5));
+    }
+
+    @Test
+    @DisplayName("CreateCreditCardPurchaseUseCase: vincula invoiceId, centavo residual na 1a parcela e parentTransactionId")
+    void shouldLinkInstallmentsToInvoicesWithResidualCentOnFirstInstallment() {
+        UUID userId = UUID.randomUUID();
+        var card = CreditCard.create(userId, "Nubank", new BigDecimal("8000.00"), 10, 17);
+
+        when(creditCardRepository.findByIdAndUserId(card.getId(), userId)).thenReturn(Optional.of(card));
+        when(invoiceRepository.findByCreditCardIdAndReferenceMonth(eq(card.getId()), any())).thenReturn(Optional.empty());
+        when(invoiceRepository.save(any(CreditCardInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var useCase = new CreateCreditCardPurchaseUseCase(creditCardRepository, invoiceRepository, transactionRepository);
+
+        // Compra de R$ 100,00 em 3x no dia 03/12 (antes do fechamento dia 10)
+        var result = useCase.execute(userId, card.getId(), "Supermercado", new BigDecimal("100.00"), 3, LocalDate.of(2026, 12, 3), null, null);
+
+        assertThat(result.installments()).hasSize(3);
+        assertThat(result.installments().get(0).amount()).isEqualByComparingTo("33.34");
+        assertThat(result.installments().get(1).amount()).isEqualByComparingTo("33.33");
+        assertThat(result.installments().get(2).amount()).isEqualByComparingTo("33.33");
+
+        var captor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository, times(3)).save(captor.capture());
+        List<Transaction> saved = captor.getAllValues();
+
+        // 1a parcela: vence 17/12, vinculada à fatura de Dezembro, sem accountId
+        assertThat(saved.get(0).getAccountId()).isNull();
+        assertThat(saved.get(0).getInvoiceId()).isNotNull();
+        assertThat(saved.get(0).getAccrualDate()).isEqualTo(LocalDate.of(2026, 12, 3));
+        assertThat(saved.get(0).getSettlementDate()).isEqualTo(LocalDate.of(2026, 12, 17));
+        assertThat(saved.get(0).getInstallmentNumber()).isEqualTo(1);
+        assertThat(saved.get(0).getTotalInstallments()).isEqualTo(3);
+        assertThat(saved.get(0).getParentTransactionId()).isNull();
+
+        // 2a e 3a parcelas apontam para a 1a parcela como parentTransactionId
+        assertThat(saved.get(1).getParentTransactionId()).isEqualTo(saved.get(0).getId());
+        assertThat(saved.get(1).getSettlementDate()).isEqualTo(LocalDate.of(2027, 1, 17));
+        assertThat(saved.get(2).getParentTransactionId()).isEqualTo(saved.get(0).getId());
+        assertThat(saved.get(2).getSettlementDate()).isEqualTo(LocalDate.of(2027, 2, 17));
+    }
+
+    @Test
+    @DisplayName("GetFinancialSummaryUseCase: calcula Saldo em Conta, Faturas em Aberto e Saldo Livre Real corretamente")
+    void shouldCalculateAccountBalanceOpenInvoicesAndAvailableBalance() {
+        UUID userId = UUID.randomUUID();
+        var account = Account.create(userId, "Conta Principal", AccountType.CHECKING, new BigDecimal("5000.00"));
+        var card = CreditCard.create(userId, "Cartão Principal", new BigDecimal("10000.00"), 10, 17);
+        var decInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17));
+
+        // Salário na conta (+3000) + PIX despesa na conta (-1000) -> Conta = 5000 + 3000 - 1000 = 7000
+        var salary = Transaction.create(userId, TransactionType.INCOME, new BigDecimal("3000.00"), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), "Salário", account.getId(), null, null, null);
+        var pixRent = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("1000.00"), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), "Aluguel PIX", account.getId(), null, null, null);
+        // Compras no cartão (20/11 = 800, 03/12 = 1000) -> Fatura aberta = 1800, NÃO debita conta ainda!
+        var cardNov = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("800.00"), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 17), "Mercado Nov", null, null, null, null)
+                .withInvoice(decInvoice.getId(), null, null, null);
+        var cardDec = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("1000.00"), LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 17), "Restaurante Dez", null, null, null, null)
+                .withInvoice(decInvoice.getId(), null, null, null);
+
+        List<Transaction> allTxs = List.of(salary, pixRent, cardNov, cardDec);
+
+        when(accountRepository.findAllByUserId(userId)).thenReturn(List.of(account));
+        when(creditCardRepository.findAllByUserId(userId)).thenReturn(List.of(card));
+        when(invoiceRepository.findAllByCreditCardIdIn(List.of(card.getId()))).thenReturn(List.of(decInvoice));
+        when(transactionRepository.findAllByUserId(userId)).thenReturn(allTxs);
+        when(transactionRepository.findAllByUserIdAndPeriod(userId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), AccountingBasis.CASH))
+                .thenReturn(allTxs); // Todas têm settlementDate em Dezembro!
+        when(transactionRepository.findAllByUserIdAndInvoiceIdIn(userId, List.of(decInvoice.getId())))
+                .thenReturn(List.of(cardNov, cardDec));
+
+        var useCase = new GetFinancialSummaryUseCase(transactionRepository, accountRepository, creditCardRepository, invoiceRepository);
+        var summary = useCase.execute(userId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), AccountingBasis.CASH);
+
+        // No modo CAIXA de Dezembro: despesas incluem PIX (1000) + fatura de 10/12 (800 + 1000) = 2800
+        assertThat(summary.totalIncome()).isEqualByComparingTo("3000.00");
+        assertThat(summary.totalExpense()).isEqualByComparingTo("2800.00");
+        assertThat(summary.netSavings()).isEqualByComparingTo("200.00");
+        // Saldo em conta = 5000 + 3000 - 1000 = 7000
+        assertThat(summary.totalAccountBalance()).isEqualByComparingTo("7000.00");
+        // Faturas em aberto = 1800
+        assertThat(summary.openInvoicesTotal()).isEqualByComparingTo("1800.00");
+        // Saldo Livre Real = 7000 - 1800 = 5200
+        assertThat(summary.availableBalance()).isEqualByComparingTo("5200.00");
+        assertThat(summary.accountingBasis()).isEqualTo("CASH");
+    }
+
+    @Test
+    @DisplayName("ImportBankStatementUseCase: classifica débito de 'Pagamento de Fatura' em extrato bancário como INVOICE_PAYMENT sem dupla contagem")
+    void shouldClassifyBankStatementInvoicePaymentAsInvoicePayment() throws Exception {
+        UUID userId = UUID.randomUUID();
+        var account = Account.create(userId, "Conta Corrente", AccountType.CHECKING, new BigDecimal("5000.00"));
+
+        when(accountRepository.findByIdAndUserId(account.getId(), userId)).thenReturn(Optional.of(account));
+        when(transactionRepository.findAllByUserId(userId)).thenReturn(List.of());
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(importBatchRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String csv = "date,title,amount\n2026-12-17,PAGAMENTO DE FATURA NUBANK,-1800.00\n2026-12-05,SUPERMERCADO EXTRA,-250.00\n";
+        var useCase = new ImportBankStatementUseCase(accountRepository, transactionRepository, importBatchRepository, merchantCategoryClassifier, creditCardRepository, invoiceRepository);
+
+        var result = useCase.execute(userId, account.getId(), null, null, "extrato_dez.csv", csv.getBytes(StandardCharsets.UTF_8), false);
+
+        assertThat(result.importedCount()).isEqualTo(2);
+        assertThat(result.message()).contains("pagamento(s) de fatura classificado(s) automaticamente");
+
+        var captor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository, times(2)).save(captor.capture());
+
+        var pgto = captor.getAllValues().stream().filter(t -> t.getDescription().contains("FATURA")).findFirst().orElseThrow();
+        var mercado = captor.getAllValues().stream().filter(t -> t.getDescription().contains("EXTRA")).findFirst().orElseThrow();
+
+        assertThat(pgto.getType()).isEqualTo(TransactionType.INVOICE_PAYMENT);
+        assertThat(mercado.getType()).isEqualTo(TransactionType.EXPENSE);
+    }
+
+    @Test
+    @DisplayName("CreateCreditCardUseCase: onboarding com saldo inicial da fatura aberta cria fatura e lançamento de ajuste sem alterar saldo bancário")
+    void shouldCreateInitialOpenInvoiceEntryOnCardOnboarding() {
+        UUID userId = UUID.randomUUID();
+        when(creditCardRepository.save(any(CreditCard.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(invoiceRepository.findByCreditCardIdAndReferenceMonth(any(), any())).thenReturn(Optional.empty());
+        when(invoiceRepository.save(any(CreditCardInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var useCase = new CreateCreditCardUseCase(creditCardRepository, invoiceRepository, transactionRepository);
+        var card = useCase.execute(userId, "Itaú Black", new BigDecimal("12000.00"), 10, 17, new BigDecimal("650.00"));
+
+        assertThat(card.getName()).isEqualTo("Itaú Black");
+        var txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        var tx = txCaptor.getValue();
+
+        assertThat(tx.getAccountId()).isNull();
+        assertThat(tx.getInvoiceId()).isNotNull();
+        assertThat(tx.getAmount()).isEqualByComparingTo("650.00");
+        assertThat(tx.getDescription()).contains("Saldo anterior da fatura");
+    }
+}

@@ -7,6 +7,7 @@ import com.finance.ai.application.financial.FinancialSummaryResult;
 import com.finance.ai.application.financial.GetFinancialSummaryUseCase;
 import com.finance.ai.application.financial.ListTransactionsUseCase;
 import com.finance.ai.application.financial.BatchUpdateTransactionCategoryUseCase;
+import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.Transaction;
 import com.finance.ai.domain.financial.TransactionType;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
@@ -84,15 +85,18 @@ public class TransactionController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista transações do usuário autenticado com filtro opcional por data")
+    @Operation(summary = "Lista transações do usuário autenticado com filtro opcional por data e regime contábil (CASH ou ACCRUAL)")
     public ResponseEntity<List<TransactionResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String basis) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var transactions = listTransactionsUseCase.execute(user.userId(), startDate, endDate);
+        var transactions = (basis != null && !basis.isBlank())
+                ? listTransactionsUseCase.execute(user.userId(), startDate, endDate, AccountingBasis.fromStringOrDefault(basis, AccountingBasis.CASH))
+                : listTransactionsUseCase.execute(user.userId(), startDate, endDate);
         var progressMap = listTransactionsUseCase.getRecurringProgressMap(user.userId(), transactions);
         var response = transactions.stream().map(t -> toResponse(t, progressMap)).toList();
         return ResponseEntity.ok(response);
@@ -104,26 +108,32 @@ public class TransactionController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String basis,
             @org.springframework.data.web.PageableDefault(size = 30, sort = "accrualDate", direction = org.springframework.data.domain.Sort.Direction.DESC) org.springframework.data.domain.Pageable pageable) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var transactionsPage = listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, pageable);
+        var transactionsPage = (basis != null && !basis.isBlank())
+                ? listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, AccountingBasis.fromStringOrDefault(basis, AccountingBasis.CASH), pageable)
+                : listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, pageable);
         var progressMap = listTransactionsUseCase.getRecurringProgressMap(user.userId(), transactionsPage.getContent());
         var responsePage = transactionsPage.map(t -> toResponse(t, progressMap));
         return ResponseEntity.ok(responsePage);
     }
 
     @GetMapping("/summary")
-    @Operation(summary = "Obtém métricas determinísticas consolidadas (receitas, despesas e saldos)")
+    @Operation(summary = "Obtém métricas determinísticas consolidadas (receitas, despesas, saldo real, faturas abertas e saldo livre)")
     public ResponseEntity<FinancialSummaryResult> getSummary(
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String basis) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var summary = getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate);
+        var summary = (basis != null && !basis.isBlank())
+                ? getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate, AccountingBasis.fromStringOrDefault(basis, AccountingBasis.CASH))
+                : getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate);
         return ResponseEntity.ok(summary);
     }
 
@@ -207,14 +217,15 @@ public class TransactionController {
                 t.getDescription(),
                 t.getAccountId() != null ? t.getAccountId().toString() : null,
                 t.getDestinationAccountId() != null ? t.getDestinationAccountId().toString() : null,
+                t.getInvoiceId() != null ? t.getInvoiceId().toString() : null,
                 t.getCategoryId() != null ? t.getCategoryId().toString() : null,
                 t.getStatus().name(),
                 t.getOrigin().name(),
                 t.getNotes(),
                 t.getCreatedAt().toString(),
-                prog != null ? prog.current() : null,
-                prog != null ? prog.total() : null,
-                prog != null ? prog.remaining() : null
+                prog != null ? Integer.valueOf(prog.current()) : t.getInstallmentNumber(),
+                prog != null ? Integer.valueOf(prog.total()) : t.getTotalInstallments(),
+                prog != null ? Integer.valueOf(prog.remaining()) : (t.getInstallmentNumber() != null && t.getTotalInstallments() != null ? Integer.valueOf(Math.max(0, t.getTotalInstallments() - t.getInstallmentNumber())) : null)
         );
     }
 
@@ -258,6 +269,7 @@ public class TransactionController {
             String description,
             String accountId,
             String destinationAccountId,
+            String invoiceId,
             String categoryId,
             String status,
             String origin,
