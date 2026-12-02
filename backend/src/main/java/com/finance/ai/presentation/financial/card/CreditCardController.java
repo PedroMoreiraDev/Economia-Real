@@ -37,17 +37,33 @@ public class CreditCardController {
     private final CreateCreditCardPurchaseUseCase createPurchaseUseCase;
     private final ListInvoicesUseCase listInvoicesUseCase;
     private final PayInvoiceUseCase payInvoiceUseCase;
+    private final UpdateCreditCardUseCase updateCreditCardUseCase;
+    private final DeleteCreditCardUseCase deleteCreditCardUseCase;
 
     public CreditCardController(CreateCreditCardUseCase createCreditCardUseCase,
                                 ListCreditCardsUseCase listCreditCardsUseCase,
                                 CreateCreditCardPurchaseUseCase createPurchaseUseCase,
                                 ListInvoicesUseCase listInvoicesUseCase,
                                 PayInvoiceUseCase payInvoiceUseCase) {
+        this(createCreditCardUseCase, listCreditCardsUseCase, createPurchaseUseCase,
+                listInvoicesUseCase, payInvoiceUseCase, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CreditCardController(CreateCreditCardUseCase createCreditCardUseCase,
+                                ListCreditCardsUseCase listCreditCardsUseCase,
+                                CreateCreditCardPurchaseUseCase createPurchaseUseCase,
+                                ListInvoicesUseCase listInvoicesUseCase,
+                                PayInvoiceUseCase payInvoiceUseCase,
+                                @org.springframework.beans.factory.annotation.Autowired(required = false) UpdateCreditCardUseCase updateCreditCardUseCase,
+                                @org.springframework.beans.factory.annotation.Autowired(required = false) DeleteCreditCardUseCase deleteCreditCardUseCase) {
         this.createCreditCardUseCase = createCreditCardUseCase;
         this.listCreditCardsUseCase = listCreditCardsUseCase;
         this.createPurchaseUseCase = createPurchaseUseCase;
         this.listInvoicesUseCase = listInvoicesUseCase;
         this.payInvoiceUseCase = payInvoiceUseCase;
+        this.updateCreditCardUseCase = updateCreditCardUseCase;
+        this.deleteCreditCardUseCase = deleteCreditCardUseCase;
     }
 
     @PostMapping
@@ -84,6 +100,41 @@ public class CreditCardController {
         var cards = listCreditCardsUseCase.execute(user.userId());
         var response = cards.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Atualiza nome, limite, dia de fechamento e vencimento de um cartão do usuário")
+    public ResponseEntity<CreditCardResponse> update(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateCardRequest request) {
+
+        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        if (updateCreditCardUseCase == null) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+
+        var updated = updateCreditCardUseCase.execute(
+                user.userId(),
+                id,
+                request.name(),
+                request.creditLimit(),
+                request.closingDay(),
+                request.dueDay()
+        );
+
+        return ResponseEntity.ok(toResponse(updated));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Exclui um cartão de crédito do usuário (preservando o histórico de lançamentos no extrato)")
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id) {
+
+        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        if (deleteCreditCardUseCase == null) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+
+        deleteCreditCardUseCase.execute(user.userId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/purchases")
@@ -227,6 +278,13 @@ public class CreditCardController {
             this(name, creditLimit, closingDay, dueDay, null);
         }
     }
+
+    public record UpdateCardRequest(
+            @NotBlank String name,
+            @NotNull @PositiveOrZero BigDecimal creditLimit,
+            @NotNull @Min(1) @Max(31) Integer closingDay,
+            @NotNull @Min(1) @Max(31) Integer dueDay
+    ) {}
 
     public record CreatePurchaseRequest(
             @NotBlank String description,

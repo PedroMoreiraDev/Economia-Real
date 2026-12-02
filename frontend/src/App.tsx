@@ -250,6 +250,7 @@ const MainDashboard: React.FC = () => {
   const [transactionModalOpen, setTransactionModalOpen] = useState<boolean>(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [cardModalOpen, setCardModalOpen] = useState<boolean>(false);
+  const [editingCard, setEditingCard] = useState<CreditCard | null>(null);
   const [purchaseModalOpen, setPurchaseModalOpen] = useState<boolean>(false);
   const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
   const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
@@ -1564,7 +1565,14 @@ const MainDashboard: React.FC = () => {
                 accounts={accounts}
                 categories={categories}
                 formatValue={formatValue}
-                onOpenNewCardModal={() => setCardModalOpen(true)}
+                onOpenNewCardModal={() => {
+                  setEditingCard(null);
+                  setCardModalOpen(true);
+                }}
+                onEditCard={(card) => {
+                  setEditingCard(card);
+                  setCardModalOpen(true);
+                }}
                 onOpenNewPurchaseModal={() => setPurchaseModalOpen(true)}
                 onOpenImportForCard={(cardId) => {
                   setImportPreselectedCardId(cardId);
@@ -1783,7 +1791,11 @@ const MainDashboard: React.FC = () => {
 
       <CreditCardModal
         isOpen={cardModalOpen}
-        onClose={() => setCardModalOpen(false)}
+        onClose={() => {
+          setCardModalOpen(false);
+          setEditingCard(null);
+        }}
+        cardToEdit={editingCard}
         onCardCreated={() => loadFinancialData({ reloadStatic: true })}
       />
 

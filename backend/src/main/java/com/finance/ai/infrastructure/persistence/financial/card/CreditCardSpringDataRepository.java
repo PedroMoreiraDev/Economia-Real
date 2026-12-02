@@ -9,4 +9,5 @@ import java.util.UUID;
 interface CreditCardSpringDataRepository extends JpaRepository<CreditCardJpaEntity, UUID> {
     List<CreditCardJpaEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     Optional<CreditCardJpaEntity> findByIdAndUserId(UUID id, UUID userId);
+    void deleteByIdAndUserId(UUID id, UUID userId);
 }

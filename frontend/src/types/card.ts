@@ -16,6 +16,13 @@ export interface CreateCardPayload {
   initialOpenInvoiceAmount?: number;
 }
 
+export interface UpdateCardPayload {
+  name: string;
+  creditLimit: number;
+  closingDay: number;
+  dueDay: number;
+}
+
 export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID' | 'OVERDUE';
 
 export interface CreditCardInvoice {

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { CreditCard as CardIcon, X, AlertCircle, CalendarClock } from 'lucide-react';
-import { CreateCardPayload } from '../types/card';
-import { createCreditCardApi } from '../services/cardApi';
+import React, { useEffect, useState } from 'react';
+import { CreditCard as CardIcon, X, AlertCircle, CalendarClock, Info } from 'lucide-react';
+import { CreditCard, CreateCardPayload, UpdateCardPayload } from '../types/card';
+import { createCreditCardApi, updateCreditCardApi } from '../services/cardApi';
 import { useAuth } from '../context/AuthContext';
 import { CurrencyInput } from './CurrencyInput';
 
@@ -9,14 +9,18 @@ interface CreditCardModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCardCreated: () => void;
+  cardToEdit?: CreditCard | null;
 }
 
 export const CreditCardModal: React.FC<CreditCardModalProps> = ({
   isOpen,
   onClose,
   onCardCreated,
+  cardToEdit = null,
 }) => {
   const { token } = useAuth();
+  const isEditing = Boolean(cardToEdit);
+
   const [name, setName] = useState('');
   const [creditLimit, setCreditLimit] = useState('');
   const [closingDay, setClosingDay] = useState('10');
@@ -24,6 +28,25 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
   const [initialOpenInvoiceAmount, setInitialOpenInvoiceAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setError(null);
+      if (cardToEdit) {
+        setName(cardToEdit.name);
+        setCreditLimit(cardToEdit.creditLimit > 0 ? cardToEdit.creditLimit.toFixed(2) : '');
+        setClosingDay(String(cardToEdit.closingDay));
+        setDueDay(String(cardToEdit.dueDay));
+        setInitialOpenInvoiceAmount('');
+      } else {
+        setName('');
+        setCreditLimit('');
+        setClosingDay('10');
+        setDueDay('17');
+        setInitialOpenInvoiceAmount('');
+      }
+    }
+  }, [isOpen, cardToEdit]);
 
   if (!isOpen) return null;
 
@@ -39,29 +62,37 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
 
     try {
       const parsedLimit = parseFloat(creditLimit);
-      if (isNaN(parsedLimit) || parsedLimit <= 0) {
-        throw new Error('Informe um limite de crédito maior que zero.');
+      if (isNaN(parsedLimit) || parsedLimit < 0 || (!isEditing && parsedLimit <= 0)) {
+        throw new Error('Informe um limite de crédito válido.');
       }
 
-      const parsedInitialInvoice = initialOpenInvoiceAmount ? parseFloat(initialOpenInvoiceAmount) : 0;
-      const payload: CreateCardPayload = {
-        name: name.trim(),
-        creditLimit: parsedLimit,
-        closingDay: closingNum,
-        dueDay: dueNum,
-        ...(parsedInitialInvoice > 0 ? { initialOpenInvoiceAmount: parsedInitialInvoice } : {}),
-      };
-      await createCreditCardApi(token, payload);
-      setName('');
-      setCreditLimit('');
-      setInitialOpenInvoiceAmount('');
+      if (isEditing && cardToEdit) {
+        const payload: UpdateCardPayload = {
+          name: name.trim(),
+          creditLimit: parsedLimit,
+          closingDay: closingNum,
+          dueDay: dueNum,
+        };
+        await updateCreditCardApi(token, cardToEdit.id, payload);
+      } else {
+        const parsedInitialInvoice = initialOpenInvoiceAmount ? parseFloat(initialOpenInvoiceAmount) : 0;
+        const payload: CreateCardPayload = {
+          name: name.trim(),
+          creditLimit: parsedLimit,
+          closingDay: closingNum,
+          dueDay: dueNum,
+          ...(parsedInitialInvoice > 0 ? { initialOpenInvoiceAmount: parsedInitialInvoice } : {}),
+        };
+        await createCreditCardApi(token, payload);
+      }
+
       onCardCreated();
       onClose();
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Falha ao cadastrar cartão.');
+        setError(isEditing ? 'Falha ao atualizar cartão.' : 'Falha ao cadastrar cartão.');
       }
     } finally {
       setLoading(false);
@@ -91,9 +122,13 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
             <CardIcon className="h-6 w-6 stroke-[2.3]" />
           </div>
           <div>
-            <h2 className="text-xl font-extrabold text-[#102D25] dark:text-[#FAF8F4]">Novo Cartão de Crédito</h2>
+            <h2 className="text-xl font-extrabold text-[#102D25] dark:text-[#FAF8F4]">
+              {isEditing ? 'Editar Cartão' : 'Novo Cartão de Crédito'}
+            </h2>
             <p className="text-xs font-semibold text-[#526B61] dark:text-[#9AB3A8]">
-              Configure fechamento, vencimento e fatura em andamento
+              {isEditing
+                ? 'Atualize nome, limite ou datas de fechamento e vencimento'
+                : 'Configure fechamento, vencimento e fatura em andamento'}
             </p>
           </div>
         </div>
@@ -174,23 +209,29 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
             </p>
           </div>
 
-          {/* Onboarding no meio do ciclo: valor já acumulado na fatura aberta */}
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between">
+          {isEditing ? (
+            <div className="p-3 rounded-2xl bg-white dark:bg-[#0A1D17] border border-[#D5CFC0] dark:border-[#214E3E] flex items-start gap-2">
+              <Info className="h-4 w-4 text-[#526B61] dark:text-[#9AB3A8] shrink-0 mt-0.5" />
+              <p className="text-[11px] font-semibold text-[#526B61] dark:text-[#9AB3A8] leading-snug">
+                Se você alterar o dia de fechamento ou vencimento, as faturas ainda em aberto são atualizadas automaticamente — faturas já pagas permanecem preservadas.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5 pt-1">
               <label className="block text-xs font-extrabold text-[#355248] dark:text-[#B8C7C0]">
                 Valor já acumulado na fatura aberta <span className="font-semibold opacity-70">(opcional)</span>
               </label>
+              <CurrencyInput
+                value={initialOpenInvoiceAmount}
+                onChangeValue={(val) => setInitialOpenInvoiceAmount(val > 0 ? val.toString() : '')}
+                placeholder="0,00"
+                className="py-2.5 bg-white dark:bg-[#0A1D17] border-2 border-[#D5CFC0] dark:border-[#214E3E] rounded-2xl text-sm font-extrabold text-[#102D25] dark:text-[#FAF8F4] focus:border-[#1C4939] dark:focus:border-[#D4A94F]"
+              />
+              <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8] leading-snug">
+                Começando no meio do mês? Se já tiver compras anteriores na fatura aberta (e não for importar o PDF dela), informe o valor aqui para o Saldo Livre bater com o banco.
+              </p>
             </div>
-            <CurrencyInput
-              value={initialOpenInvoiceAmount}
-              onChangeValue={(val) => setInitialOpenInvoiceAmount(val > 0 ? val.toString() : '')}
-              placeholder="0,00"
-              className="py-2.5 bg-white dark:bg-[#0A1D17] border-2 border-[#D5CFC0] dark:border-[#214E3E] rounded-2xl text-sm font-extrabold text-[#102D25] dark:text-[#FAF8F4] focus:border-[#1C4939] dark:focus:border-[#D4A94F]"
-            />
-            <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8] leading-snug">
-              Começando no meio do mês? Se já tiver compras anteriores na fatura aberta (e não for importar o PDF dela), informe o valor aqui para o Saldo Livre bater com o banco.
-            </p>
-          </div>
+          )}
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E2DDD0] dark:border-[#214E3E]">
             <button
@@ -205,7 +246,7 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
               disabled={loading}
               className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-extrabold disabled:opacity-50"
             >
-              {loading ? 'Salvando...' : 'Salvar Cartão'}
+              {loading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Salvar Cartão'}
             </button>
           </div>
         </form>

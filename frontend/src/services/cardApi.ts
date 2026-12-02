@@ -1,6 +1,7 @@
 import { 
   CreditCard, 
   CreateCardPayload, 
+  UpdateCardPayload,
   CreditCardInvoice, 
   InvoiceTransaction,
   CreatePurchasePayload, 
@@ -46,6 +47,32 @@ export async function createCreditCardApi(token: string, payload: CreateCardPayl
     body: JSON.stringify(payload),
   });
   return handleResponse<CreditCard>(res);
+}
+
+export async function updateCreditCardApi(token: string, cardId: string, payload: UpdateCardPayload): Promise<CreditCard> {
+  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}`, {
+    method: 'PUT',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CreditCard>(res);
+}
+
+export async function deleteCreditCardApi(token: string, cardId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  });
+  if (!res.ok) {
+    let errMessage = `Erro ao excluir cartão: ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body.message) errMessage = body.message;
+    } catch {
+      // Ignora erro
+    }
+    throw new Error(errMessage);
+  }
 }
 
 export async function createPurchaseApi(token: string, cardId: string, payload: CreatePurchasePayload): Promise<PurchaseResult> {

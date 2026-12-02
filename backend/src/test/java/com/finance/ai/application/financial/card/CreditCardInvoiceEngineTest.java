@@ -199,4 +199,56 @@ class CreditCardInvoiceEngineTest {
         assertThat(tx.getAmount()).isEqualByComparingTo("650.00");
         assertThat(tx.getDescription()).contains("Saldo anterior da fatura");
     }
+
+    @Test
+    @DisplayName("UpdateCreditCardUseCase: atualiza dados do cartão e sincroniza apenas faturas OPEN preservando faturas PAID")
+    void shouldUpdateCardAndSyncOnlyOpenInvoices() {
+        UUID userId = UUID.randomUUID();
+        var card = CreditCard.create(userId, "Nubank Antigo", new BigDecimal("5000.00"), 10, 17);
+        var openInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17));
+        var paidInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 17));
+        paidInvoice.registerPayment(new BigDecimal("500.00"), java.time.Instant.now());
+
+        var openTx = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("200.00"),
+                LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 17), "Compra Dez", null, null, null, null)
+                .withInvoice(openInvoice.getId(), null, null, null);
+
+        when(creditCardRepository.findByIdAndUserId(card.getId(), userId)).thenReturn(Optional.of(card));
+        when(creditCardRepository.save(any(CreditCard.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(invoiceRepository.findAllByCreditCardId(card.getId())).thenReturn(List.of(openInvoice, paidInvoice));
+        when(invoiceRepository.save(any(CreditCardInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findAllByUserIdAndInvoiceId(userId, openInvoice.getId())).thenReturn(List.of(openTx));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var useCase = new UpdateCreditCardUseCase(creditCardRepository, invoiceRepository, transactionRepository);
+        var updated = useCase.execute(userId, card.getId(), "Nubank Ultravioleta", new BigDecimal("12000.00"), 12, 20);
+
+        assertThat(updated.getName()).isEqualTo("Nubank Ultravioleta");
+        assertThat(updated.getCreditLimit()).isEqualByComparingTo("12000.00");
+        assertThat(updated.getClosingDay()).isEqualTo(12);
+        assertThat(updated.getDueDay()).isEqualTo(20);
+
+        var invCaptor = ArgumentCaptor.forClass(CreditCardInvoice.class);
+        verify(invoiceRepository, times(1)).save(invCaptor.capture());
+        assertThat(invCaptor.getValue().getId()).isEqualTo(openInvoice.getId());
+        assertThat(invCaptor.getValue().getClosingDate()).isEqualTo(LocalDate.of(2026, 12, 12));
+        assertThat(invCaptor.getValue().getDueDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+
+        var txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository, times(1)).save(txCaptor.capture());
+        assertThat(txCaptor.getValue().getSettlementDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+    }
+
+    @Test
+    @DisplayName("DeleteCreditCardUseCase: valida ownership Anti-IDOR e exclui cartão do usuário")
+    void shouldDeleteCardOwnedByUser() {
+        UUID userId = UUID.randomUUID();
+        var card = CreditCard.create(userId, "Cartão Teste", new BigDecimal("3000.00"), 10, 17);
+        when(creditCardRepository.findByIdAndUserId(card.getId(), userId)).thenReturn(Optional.of(card));
+
+        var useCase = new DeleteCreditCardUseCase(creditCardRepository);
+        useCase.execute(userId, card.getId());
+
+        verify(creditCardRepository).deleteByIdAndUserId(card.getId(), userId);
+    }
 }

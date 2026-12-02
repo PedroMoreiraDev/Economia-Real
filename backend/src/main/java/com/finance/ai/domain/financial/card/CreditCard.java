@@ -50,6 +50,20 @@ public class CreditCard {
         );
     }
 
+    public CreditCard withUpdates(String newName, BigDecimal newCreditLimit, int newClosingDay, int newDueDay) {
+        return new CreditCard(
+                this.id,
+                this.userId,
+                newName,
+                newCreditLimit,
+                newClosingDay,
+                newDueDay,
+                this.active,
+                this.createdAt,
+                Instant.now()
+        );
+    }
+
     private static String validateName(String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Nome do cartão é obrigatório.");

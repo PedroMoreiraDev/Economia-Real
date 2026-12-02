@@ -14,11 +14,14 @@ import {
   Receipt,
   ShieldCheck,
   Loader2,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { CreditCard, CreditCardInvoice, InvoiceTransaction } from '../types/card';
 import { Account, Category } from '../types/financial';
-import { fetchInvoicesApi, fetchInvoiceTransactionsApi } from '../services/cardApi';
+import { fetchInvoicesApi, fetchInvoiceTransactionsApi, deleteCreditCardApi } from '../services/cardApi';
 import { PayInvoiceModal } from './PayInvoiceModal';
+import { ConfirmModal } from './ConfirmModal';
 
 interface CreditCardsSectionProps {
   token: string | null;
@@ -27,6 +30,7 @@ interface CreditCardsSectionProps {
   categories: Category[];
   formatValue: (amount: number) => string;
   onOpenNewCardModal: () => void;
+  onEditCard: (card: CreditCard) => void;
   onOpenNewPurchaseModal: () => void;
   onOpenImportForCard: (cardId: string) => void;
   onRefreshDashboard: () => void;
@@ -55,6 +59,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
   categories,
   formatValue,
   onOpenNewCardModal,
+  onEditCard,
   onOpenNewPurchaseModal,
   onOpenImportForCard,
   onRefreshDashboard,
@@ -66,6 +71,22 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
   const [invoiceItemsMap, setInvoiceItemsMap] = useState<Record<string, InvoiceTransaction[]>>({});
   const [loadingItemsId, setLoadingItemsId] = useState<string | null>(null);
   const [payModalInvoice, setPayModalInvoice] = useState<CreditCardInvoice | null>(null);
+  const [cardToDelete, setCardToDelete] = useState<CreditCard | null>(null);
+  const [deletingCard, setDeletingCard] = useState<boolean>(false);
+
+  const handleConfirmDeleteCard = async () => {
+    if (!token || !cardToDelete) return;
+    setDeletingCard(true);
+    try {
+      await deleteCreditCardApi(token, cardToDelete.id);
+      setCardToDelete(null);
+      onRefreshDashboard();
+    } catch (err) {
+      console.warn('Erro ao excluir cartão:', err);
+    } finally {
+      setDeletingCard(false);
+    }
+  };
 
   useEffect(() => {
     if (creditCards.length > 0) {
@@ -236,11 +257,18 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
         {creditCards.map((card) => {
           const isSelected = card.id === selectedCardId;
           return (
-            <button
+            <div
               key={card.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedCardId(card.id)}
-              className={`text-left rounded-2xl p-5 transition-all relative overflow-hidden border-2 ${
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedCardId(card.id);
+                }
+              }}
+              className={`text-left rounded-2xl p-5 transition-all relative overflow-hidden border-2 cursor-pointer ${
                 isSelected
                   ? 'bg-gradient-to-br from-[#102D25] via-[#153A30] to-[#1C4939] text-[#FAF8F4] border-[#D4A94F] shadow-lg'
                   : 'bg-[#FAF8F4] dark:bg-[#102D25] text-[#102D25] dark:text-[#FAF8F4] border-[#D5CFC0] dark:border-[#214E3E] hover:border-[#1C4939] dark:hover:border-[#D4A94F]/70'
@@ -253,12 +281,39 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                   </p>
                   <h3 className="text-base sm:text-lg font-extrabold truncate mt-0.5">{card.name}</h3>
                 </div>
-                <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                  isSelected
-                    ? 'bg-[#0A1D17]/60 border-[#D4A94F]/40 text-[#D4A94F]'
-                    : 'bg-[#E6EFEA] dark:bg-[#16382E] border-[#1C4939]/25 text-[#1C4939] dark:text-[#D4A94F]'
-                }`}>
-                  <CardIcon className="h-4 w-4" />
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditCard(card);
+                    }}
+                    title="Editar informações do cartão"
+                    aria-label={`Editar cartão ${card.name}`}
+                    className={`p-2 rounded-xl border transition-colors ${
+                      isSelected
+                        ? 'bg-[#0A1D17]/60 hover:bg-[#0A1D17] border-[#D4A94F]/35 text-[#D4A94F]'
+                        : 'bg-[#EFECE3] dark:bg-[#16382E] hover:bg-[#E2DDD0] dark:hover:bg-[#1C4939] border-[#D5CFC0] dark:border-[#214E3E] text-[#1C4939] dark:text-[#D4A94F]'
+                    }`}
+                  >
+                    <Pencil className="h-3.5 w-3.5 stroke-[2.3]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCardToDelete(card);
+                    }}
+                    title="Excluir cartão"
+                    aria-label={`Excluir cartão ${card.name}`}
+                    className={`p-2 rounded-xl border transition-colors ${
+                      isSelected
+                        ? 'bg-[#0A1D17]/60 hover:bg-rose-950/80 border-white/15 hover:border-rose-400/50 text-[#9AB3A8] hover:text-rose-300'
+                        : 'bg-[#EFECE3] dark:bg-[#16382E] hover:bg-rose-50 dark:hover:bg-rose-950/50 border-[#D5CFC0] dark:border-[#214E3E] text-[#526B61] hover:text-[#B93838]'
+                    }`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 stroke-[2.3]" />
+                  </button>
                 </div>
               </div>
 
@@ -285,7 +340,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
                 </span>
                 <span className="font-extrabold font-numeric">{formatValue(card.creditLimit)}</span>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -528,6 +583,30 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
           loadInvoices();
           onRefreshDashboard();
         }}
+      />
+
+      {/* Confirmação Segura de Exclusão de Cartão */}
+      <ConfirmModal
+        isOpen={Boolean(cardToDelete)}
+        onClose={() => {
+          if (!deletingCard) setCardToDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteCard}
+        title={cardToDelete ? `Excluir cartão "${cardToDelete.name}"?` : 'Excluir cartão?'}
+        description={
+          <div className="space-y-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <p>
+              O cartão e suas faturas serão removidos da aba <strong>Cartões & Faturas</strong>.
+            </p>
+            <p className="text-[#1C4939] dark:text-[#78C6A3]">
+              Seu histórico de lançamentos já registrados no extrato permanece preservado.
+            </p>
+          </div>
+        }
+        confirmText="Sim, Excluir Cartão"
+        cancelText="Cancelar"
+        isDanger={true}
+        loading={deletingCard}
       />
     </div>
   );
