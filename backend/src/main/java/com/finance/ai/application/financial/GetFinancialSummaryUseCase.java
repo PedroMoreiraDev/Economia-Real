@@ -90,9 +90,17 @@ public class GetFinancialSummaryUseCase {
                     ? periodTransactions
                     : transactionRepository.findAllByUserId(userId);
 
+            // Regra contábil: Saldo em Conta (Hoje) considera APENAS movimentações efetivadas até hoje
+            // (despesas/receitas projetadas para datas futuras não alteram o saldo bancário atual).
+            LocalDate today = LocalDate.now();
+
             if (allTransactions != null) {
                 for (Transaction t : allTransactions) {
                     if (t.getStatus() != TransactionStatus.COMPLETED) {
+                        continue;
+                    }
+                    LocalDate effectiveDate = t.getSettlementDate() != null ? t.getSettlementDate() : t.getAccrualDate();
+                    if (effectiveDate != null && effectiveDate.isAfter(today)) {
                         continue;
                     }
                     UUID src = t.getAccountId();
@@ -132,10 +140,14 @@ public class GetFinancialSummaryUseCase {
 
         totalAccountBalance = totalAccountBalance.setScale(2, RoundingMode.HALF_EVEN);
 
-        // Total pendente em faturas abertas / fechadas / vencidas (não pagas)
-        BigDecimal openInvoicesTotal = computeOpenInvoicesTotal(userId);
+        // Total pendente em faturas não pagas com vencimento até o fim do período consultado (ou mês atual)
+        // Parcelas de faturas futuras (meses seguintes) comprometem o limite do cartão, mas não o saldo bancário de hoje.
+        LocalDate invoiceCutoff = endDate != null
+                ? endDate
+                : LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth());
+        BigDecimal openInvoicesTotal = computeOpenInvoicesTotal(userId, invoiceCutoff);
 
-        // Saldo Livre Real = Saldo em Conta - Faturas em Aberto
+        // Saldo Livre Real = Saldo em Conta (Hoje) - Faturas a Pagar até o período
         BigDecimal availableBalance = totalAccountBalance.subtract(openInvoicesTotal).setScale(2, RoundingMode.HALF_EVEN);
 
         return new FinancialSummaryResult(
@@ -150,7 +162,7 @@ public class GetFinancialSummaryUseCase {
         );
     }
 
-    private BigDecimal computeOpenInvoicesTotal(UUID userId) {
+    private BigDecimal computeOpenInvoicesTotal(UUID userId, LocalDate dueDateCutoff) {
         if (creditCardRepository == null || invoiceRepository == null) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
         }
@@ -175,6 +187,7 @@ public class GetFinancialSummaryUseCase {
 
         List<CreditCardInvoice> unpaidInvoices = invoices.stream()
                 .filter(inv -> inv.getStatus() != InvoiceStatus.PAID)
+                .filter(inv -> dueDateCutoff == null || !inv.getDueDate().isAfter(dueDateCutoff))
                 .toList();
         if (unpaidInvoices.isEmpty()) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);

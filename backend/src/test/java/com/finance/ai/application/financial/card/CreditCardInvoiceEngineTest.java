@@ -113,22 +113,28 @@ class CreditCardInvoiceEngineTest {
         var decInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17));
 
         // Salário na conta (+3000) + PIX despesa na conta (-1000) -> Conta = 5000 + 3000 - 1000 = 7000
-        var salary = Transaction.create(userId, TransactionType.INCOME, new BigDecimal("3000.00"), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), "Salário", account.getId(), null, null, null);
-        var pixRent = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("1000.00"), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), "Aluguel PIX", account.getId(), null, null, null);
+        LocalDate today = LocalDate.now();
+        var salary = Transaction.create(userId, TransactionType.INCOME, new BigDecimal("3000.00"), today.minusDays(1), today.minusDays(1), "Salário", account.getId(), null, null, null);
+        var pixRent = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("1000.00"), today.minusDays(1), today.minusDays(1), "Aluguel PIX", account.getId(), null, null, null);
+        // Despesa futura projetada em conta (-9999) NÃO deve afetar o Saldo em Conta de hoje!
+        var futureExpense = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("9999.00"), today.plusMonths(2), today.plusMonths(2), "Projeção Futura", account.getId(), null, null, null);
         // Compras no cartão (20/11 = 800, 03/12 = 1000) -> Fatura aberta = 1800, NÃO debita conta ainda!
         var cardNov = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("800.00"), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 12, 17), "Mercado Nov", null, null, null, null)
                 .withInvoice(decInvoice.getId(), null, null, null);
         var cardDec = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("1000.00"), LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 17), "Restaurante Dez", null, null, null, null)
                 .withInvoice(decInvoice.getId(), null, null, null);
+        // Fatura futura (Jan/2027) não deve ser descontada do Saldo Livre Real do mês de Dezembro!
+        var janInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 17));
 
-        List<Transaction> allTxs = List.of(salary, pixRent, cardNov, cardDec);
+        List<Transaction> periodTxs = List.of(salary, pixRent, cardNov, cardDec);
+        List<Transaction> allTxs = List.of(salary, pixRent, futureExpense, cardNov, cardDec);
 
         when(accountRepository.findAllByUserId(userId)).thenReturn(List.of(account));
         when(creditCardRepository.findAllByUserId(userId)).thenReturn(List.of(card));
-        when(invoiceRepository.findAllByCreditCardIdIn(List.of(card.getId()))).thenReturn(List.of(decInvoice));
+        when(invoiceRepository.findAllByCreditCardIdIn(List.of(card.getId()))).thenReturn(List.of(decInvoice, janInvoice));
         when(transactionRepository.findAllByUserId(userId)).thenReturn(allTxs);
         when(transactionRepository.findAllByUserIdAndPeriod(userId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), AccountingBasis.CASH))
-                .thenReturn(allTxs); // Todas têm settlementDate em Dezembro!
+                .thenReturn(periodTxs);
         when(transactionRepository.findAllByUserIdAndInvoiceIdIn(userId, List.of(decInvoice.getId())))
                 .thenReturn(List.of(cardNov, cardDec));
 
