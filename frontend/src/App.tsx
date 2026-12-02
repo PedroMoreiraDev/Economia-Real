@@ -251,6 +251,7 @@ const MainDashboard: React.FC = () => {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [cardModalOpen, setCardModalOpen] = useState<boolean>(false);
   const [editingCard, setEditingCard] = useState<CreditCard | null>(null);
+  const [cardsRefreshKey, setCardsRefreshKey] = useState<number>(0);
   const [purchaseModalOpen, setPurchaseModalOpen] = useState<boolean>(false);
   const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
   const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
@@ -1564,6 +1565,7 @@ const MainDashboard: React.FC = () => {
                 creditCards={creditCards}
                 accounts={accounts}
                 categories={categories}
+                refreshKey={cardsRefreshKey}
                 formatValue={formatValue}
                 onOpenNewCardModal={() => {
                   setEditingCard(null);
@@ -1796,7 +1798,10 @@ const MainDashboard: React.FC = () => {
           setEditingCard(null);
         }}
         cardToEdit={editingCard}
-        onCardCreated={() => loadFinancialData({ reloadStatic: true })}
+        onCardCreated={() => {
+          setCardsRefreshKey((k) => k + 1);
+          loadFinancialData({ reloadStatic: true });
+        }}
       />
 
       <CreditCardPurchaseModal
@@ -1809,6 +1814,7 @@ const MainDashboard: React.FC = () => {
             trackTransactionCreated({ type: 'EXPENSE', inputMethod: 'MANUAL' });
             trackUserActivation(user.id, 'TRANSACTION');
           }
+          setCardsRefreshKey((k) => k + 1);
           loadFinancialData();
         }}
       />
@@ -1831,6 +1837,7 @@ const MainDashboard: React.FC = () => {
             trackStatementImported('EXCEL', 1);
             trackUserActivation(user.id, 'STATEMENT_IMPORT');
           }
+          setCardsRefreshKey((k) => k + 1);
           loadFinancialData({ reloadStatic: true });
         }}
       />

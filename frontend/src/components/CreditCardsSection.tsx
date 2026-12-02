@@ -28,6 +28,7 @@ interface CreditCardsSectionProps {
   creditCards: CreditCard[];
   accounts: Account[];
   categories: Category[];
+  refreshKey?: number;
   formatValue: (amount: number) => string;
   onOpenNewCardModal: () => void;
   onEditCard: (card: CreditCard) => void;
@@ -57,6 +58,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
   creditCards,
   accounts,
   categories,
+  refreshKey = 0,
   formatValue,
   onOpenNewCardModal,
   onEditCard,
@@ -99,6 +101,11 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
     }
   }, [creditCards, selectedCardId]);
 
+  const selectedCard = creditCards.find((c) => c.id === selectedCardId) || null;
+  const selectedCardSignature = selectedCard
+    ? `${selectedCard.id}:${selectedCard.closingDay}:${selectedCard.dueDay}:${selectedCard.creditLimit}:${refreshKey}`
+    : '';
+
   const loadInvoices = useCallback(async () => {
     if (!token || !selectedCardId) return;
     setLoadingInvoices(true);
@@ -114,7 +121,7 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
     } finally {
       setLoadingInvoices(false);
     }
-  }, [token, selectedCardId]);
+  }, [token, selectedCardId, selectedCardSignature]);
 
   useEffect(() => {
     loadInvoices();
@@ -142,7 +149,6 @@ export const CreditCardsSection: React.FC<CreditCardsSectionProps> = ({
     };
   }, [token, selectedCardId, expandedInvoiceId, invoiceItemsMap]);
 
-  const selectedCard = creditCards.find((c) => c.id === selectedCardId) || null;
   const totalOpenAmount = invoices
     .filter((i) => i.status !== 'PAID')
     .reduce((acc, inv) => acc + (inv.remainingAmount ?? Math.max(0, (inv.totalAmount ?? 0) - inv.paidAmount)), 0);

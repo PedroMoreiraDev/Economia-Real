@@ -240,6 +240,36 @@ class CreditCardInvoiceEngineTest {
     }
 
     @Test
+    @DisplayName("UpdateCreditCardUseCase: ao reduzir dia de fechamento (10 -> 6), realoca compra do dia 08/11 da fatura de Nov para Dez")
+    void shouldReallocateOpenInvoiceTransactionsWhenClosingDayShrinks() {
+        UUID userId = UUID.randomUUID();
+        var card = CreditCard.create(userId, "Nubank", new BigDecimal("16000.00"), 10, 17);
+        var novInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 17));
+        var decInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 17));
+
+        // Compra feita dia 08/11: com fechamento 10 estava em Nov; com fechamento 6 pertence a Dez (vence 10/12)!
+        var txDay8 = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("150.00"),
+                LocalDate.of(2026, 11, 8), LocalDate.of(2026, 11, 17), "Restaurante", null, null, null, null)
+                .withInvoice(novInvoice.getId(), null, null, null);
+
+        when(creditCardRepository.findByIdAndUserId(card.getId(), userId)).thenReturn(Optional.of(card));
+        when(creditCardRepository.save(any(CreditCard.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(invoiceRepository.findAllByCreditCardId(card.getId())).thenReturn(List.of(novInvoice, decInvoice));
+        when(invoiceRepository.save(any(CreditCardInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findAllByUserIdAndInvoiceId(userId, novInvoice.getId())).thenReturn(List.of(txDay8));
+        when(transactionRepository.findAllByUserIdAndInvoiceId(userId, decInvoice.getId())).thenReturn(List.of());
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var useCase = new UpdateCreditCardUseCase(creditCardRepository, invoiceRepository, transactionRepository);
+        useCase.execute(userId, card.getId(), "Nubank", new BigDecimal("16000.00"), 6, 10);
+
+        var txCaptor = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        assertThat(txCaptor.getValue().getInvoiceId()).isEqualTo(decInvoice.getId());
+        assertThat(txCaptor.getValue().getSettlementDate()).isEqualTo(LocalDate.of(2026, 12, 10));
+    }
+
+    @Test
     @DisplayName("DeleteCreditCardUseCase: valida ownership Anti-IDOR e exclui cartão do usuário")
     void shouldDeleteCardOwnedByUser() {
         UUID userId = UUID.randomUUID();
