@@ -221,6 +221,14 @@ public class Transaction {
     public UUID getAccountId() { return accountId; }
     public UUID getDestinationAccountId() { return destinationAccountId; }
     public UUID getInvoiceId() { return invoiceId; }
+
+    /**
+     * Indica se este lançamento representa um estorno ou crédito vinculado a uma fatura de cartão.
+     * Estornos de cartão abatem o total da fatura e das despesas, sem contar como receita/salário.
+     */
+    public boolean isCardInvoiceCredit() {
+        return this.type == TransactionType.INCOME && this.invoiceId != null;
+    }
     public UUID getCategoryId() { return categoryId; }
     public TransactionStatus getStatus() { return status; }
     public TransactionOrigin getOrigin() { return origin; }

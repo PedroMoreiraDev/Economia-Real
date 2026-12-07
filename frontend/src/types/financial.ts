@@ -5,6 +5,7 @@ export interface Account {
   name: string;
   type: AccountType;
   initialBalance: number;
+  currentBalance?: number;
   currency: string;
   active: boolean;
   createdAt: string;
@@ -14,6 +15,13 @@ export interface CreateAccountPayload {
   name: string;
   type: AccountType;
   initialBalance?: number;
+}
+
+export interface UpdateAccountPayload {
+  name: string;
+  type: AccountType;
+  initialBalance?: number;
+  targetCurrentBalance?: number;
 }
 
 export interface Category {

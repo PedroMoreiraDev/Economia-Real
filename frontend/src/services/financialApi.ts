@@ -1,6 +1,7 @@
 import { 
   Account, 
   CreateAccountPayload, 
+  UpdateAccountPayload,
   Category, 
   CreateCategoryPayload, 
   Transaction, 
@@ -45,6 +46,15 @@ export async function fetchAccountsApi(token: string): Promise<Account[]> {
 export async function createAccountApi(token: string, payload: CreateAccountPayload): Promise<Account> {
   const res = await fetch(`${API_BASE_URL}/accounts`, {
     method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<Account>(res);
+}
+
+export async function updateAccountApi(token: string, id: string, payload: UpdateAccountPayload): Promise<Account> {
+  const res = await fetch(`${API_BASE_URL}/accounts/${id}`, {
+    method: 'PUT',
     headers: authHeaders(token),
     body: JSON.stringify(payload),
   });

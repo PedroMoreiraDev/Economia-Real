@@ -100,8 +100,17 @@ public class ListBudgetsUseCase {
                     String normName = txCat.getName().trim().toLowerCase();
                     expensesByCategoryName.merge(normName, tx.getAmount(), BigDecimal::add);
                 }
+            } else if (tx.isCardInvoiceCredit() && tx.getCategoryId() != null) {
+                expensesByCategoryId.merge(tx.getCategoryId(), tx.getAmount().negate(), BigDecimal::add);
+                Category txCat = categoryMap.get(tx.getCategoryId());
+                if (txCat != null && txCat.getName() != null) {
+                    String normName = txCat.getName().trim().toLowerCase();
+                    expensesByCategoryName.merge(normName, tx.getAmount().negate(), BigDecimal::add);
+                }
             }
         }
+        expensesByCategoryId.replaceAll((k, v) -> v.max(BigDecimal.ZERO));
+        expensesByCategoryName.replaceAll((k, v) -> v.max(BigDecimal.ZERO));
 
         List<BudgetProgressDto> result = new ArrayList<>();
         Set<UUID> budgetedCategoryIds = new HashSet<>();

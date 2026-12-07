@@ -23,6 +23,7 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
 import { AccountModal } from './components/AccountModal';
+import { AccountsWidget } from './components/AccountsWidget';
 import { TransactionModal } from './components/TransactionModal';
 import { CreditCardModal } from './components/CreditCardModal';
 import { CreditCardPurchaseModal } from './components/CreditCardPurchaseModal';
@@ -247,6 +248,7 @@ const MainDashboard: React.FC = () => {
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [transactionModalOpen, setTransactionModalOpen] = useState<boolean>(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [cardModalOpen, setCardModalOpen] = useState<boolean>(false);
@@ -402,8 +404,6 @@ const MainDashboard: React.FC = () => {
   const [loadingData, setLoadingData] = useState<boolean>(false);
 
   // Referências para evitar refetch desnecessário de dados estáticos
-  const accountsRef = useRef<Account[]>([]);
-  accountsRef.current = accounts;
   const categoriesRef = useRef<Category[]>([]);
   categoriesRef.current = categories;
   const creditCardsRef = useRef<CreditCard[]>([]);
@@ -417,9 +417,9 @@ const MainDashboard: React.FC = () => {
       const monthParam = `${selectedMonth}-01`;
       const isAllTx = options?.loadAllTransactions ?? (txFilterMode === 'all');
 
-      // Só recarrega contas, categorias e cartões se for solicitado ou se a lista estiver vazia
+      // Só recarrega categorias e cartões se for solicitado ou se a lista estiver vazia
+      // Contas vão nas promises dinâmicas para manter currentBalance sempre atualizado após qualquer lançamento
       const shouldLoadStatic = options?.reloadStatic ||
-                               accountsRef.current.length === 0 ||
                                categoriesRef.current.length === 0 ||
                                creditCardsRef.current.length === 0;
 
@@ -428,12 +428,12 @@ const MainDashboard: React.FC = () => {
         fetchSummaryApi(token, startDate, endDate, accountingBasis),
         fetchBudgetsApi(token, monthParam, accountingBasis),
         fetchAnalyticsOverviewApi(token, monthParam, accountingBasis),
+        fetchAccountsApi(token),
       ] as const;
 
       if (shouldLoadStatic) {
         const [txs, sum, bgs, anls, accs, cats, cards] = await Promise.all([
           ...dynamicPromises,
-          fetchAccountsApi(token),
           fetchCategoriesApi(token),
           fetchCreditCardsApi(token),
         ]);
@@ -445,11 +445,12 @@ const MainDashboard: React.FC = () => {
         setCategories(cats);
         setCreditCards(cards);
       } else {
-        const [txs, sum, bgs, anls] = await Promise.all(dynamicPromises);
+        const [txs, sum, bgs, anls, accs] = await Promise.all(dynamicPromises);
         setTransactions(txs);
         setSummary(sum);
         setBudgets(bgs);
         setAnalytics(anls);
+        setAccounts(accs);
       }
 
       // Carrega despesas fixas e metas em segundo plano para alimentar os motores de inteligência
@@ -966,7 +967,7 @@ const MainDashboard: React.FC = () => {
     setTransactionModalOpen(true);
   };
 
-  const incomeTransactions = displayedTransactions.filter((t) => t.type === 'INCOME');
+  const incomeTransactions = displayedTransactions.filter((t) => t.type === 'INCOME' && !t.invoiceId);
 
   const defaultTxDate = selectedMonth === getCurrentMonthStr()
     ? new Date().toISOString().split('T')[0]
@@ -1028,6 +1029,12 @@ const MainDashboard: React.FC = () => {
               incomeCount={incomeTransactions.length}
               effectiveGlobalLimit={effectiveGlobalLimit}
               accountingBasis={accountingBasis}
+              hasAccounts={accounts.some((a) => a.active)}
+              onAdjustAccountBalance={() => {
+                const activeAcc = accounts.find((a) => a.active) ?? null;
+                setEditingAccount(activeAcc);
+                setAccountModalOpen(true);
+              }}
               onOpenCardsTab={() => {
                 setActiveTab('overview');
                 setTimeout(() => {
@@ -1182,6 +1189,20 @@ const MainDashboard: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {/* Bloco 1.3: Contas Bancárias & Conciliação de Saldo Real */}
+                  <AccountsWidget
+                    accounts={accounts}
+                    formatValue={formatValue}
+                    onOpenNewAccount={() => {
+                      setEditingAccount(null);
+                      setAccountModalOpen(true);
+                    }}
+                    onEditAccount={(account) => {
+                      setEditingAccount(account);
+                      setAccountModalOpen(true);
+                    }}
+                  />
 
                   {/* Bloco 1.5: Cartões & Faturas (Resumo compacto integrado ao Extrato) */}
                   <CreditCardsWidget
@@ -1779,8 +1800,12 @@ const MainDashboard: React.FC = () => {
 
       <AccountModal
         isOpen={accountModalOpen}
-        onClose={() => setAccountModalOpen(false)}
-        onAccountCreated={() => loadFinancialData({ reloadStatic: true })}
+        onClose={() => {
+          setAccountModalOpen(false);
+          setEditingAccount(null);
+        }}
+        accountToEdit={editingAccount}
+        onAccountSaved={() => loadFinancialData({ reloadStatic: true })}
       />
 
       <TransactionModal

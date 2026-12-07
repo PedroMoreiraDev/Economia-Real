@@ -63,7 +63,10 @@ public class GetFinancialSummaryUseCase {
 
         for (Transaction t : periodTransactions) {
             if (t.getStatus() == TransactionStatus.COMPLETED) {
-                if (t.getType() == TransactionType.INCOME) {
+                if (t.isCardInvoiceCredit()) {
+                    // Estorno/crédito em fatura de cartão abate despesas sem inflar receitas
+                    totalExpense = totalExpense.subtract(t.getAmount());
+                } else if (t.getType() == TransactionType.INCOME) {
                     totalIncome = totalIncome.add(t.getAmount());
                 } else if (t.getType() == TransactionType.EXPENSE) {
                     totalExpense = totalExpense.add(t.getAmount());
@@ -71,70 +74,26 @@ public class GetFinancialSummaryUseCase {
                 // Prevenção de dupla contagem: TRANSFER e INVOICE_PAYMENT não distorcem o total de consumo.
             }
         }
+        totalExpense = totalExpense.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN);
 
         BigDecimal netSavings = totalIncome.subtract(totalExpense).setScale(2, RoundingMode.HALF_EVEN);
 
-        // Saldo real consolidado das contas ativas (initial_balance + movimentações efetivadas em conta)
-        List<Account> accounts = accountRepository.findAllByUserId(userId);
-        Set<UUID> activeAccountIds = new HashSet<>();
+        // Saldo real consolidado das contas ativas (initial_balance + movimentações efetivadas até hoje)
+        List<Account> activeAccounts = accountRepository.findAllByUserId(userId).stream()
+                .filter(Account::isActive)
+                .toList();
         BigDecimal totalAccountBalance = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
-        for (Account a : accounts) {
-            if (a.isActive()) {
-                activeAccountIds.add(a.getId());
-                totalAccountBalance = totalAccountBalance.add(a.getInitialBalance());
-            }
-        }
 
-        if (!activeAccountIds.isEmpty()) {
+        if (!activeAccounts.isEmpty()) {
             List<Transaction> allTransactions = (startDate == null || endDate == null)
                     ? periodTransactions
                     : transactionRepository.findAllByUserId(userId);
 
-            // Regra contábil: Saldo em Conta (Hoje) considera APENAS movimentações efetivadas até hoje
-            // (despesas/receitas projetadas para datas futuras não alteram o saldo bancário atual).
-            LocalDate today = LocalDate.now();
-
-            if (allTransactions != null) {
-                for (Transaction t : allTransactions) {
-                    if (t.getStatus() != TransactionStatus.COMPLETED) {
-                        continue;
-                    }
-                    LocalDate effectiveDate = t.getSettlementDate() != null ? t.getSettlementDate() : t.getAccrualDate();
-                    if (effectiveDate != null && effectiveDate.isAfter(today)) {
-                        continue;
-                    }
-                    UUID src = t.getAccountId();
-                    UUID dst = t.getDestinationAccountId();
-                    boolean srcActive = src != null && activeAccountIds.contains(src);
-                    boolean dstActive = dst != null && activeAccountIds.contains(dst);
-
-                    switch (t.getType()) {
-                        case INCOME -> {
-                            if (srcActive) {
-                                totalAccountBalance = totalAccountBalance.add(t.getAmount());
-                            }
-                        }
-                        case EXPENSE -> {
-                            // Compras vinculadas a fatura de cartão NÃO debitam a conta bancária até o pagamento da fatura
-                            if (srcActive && t.getInvoiceId() == null) {
-                                totalAccountBalance = totalAccountBalance.subtract(t.getAmount());
-                            }
-                        }
-                        case INVOICE_PAYMENT -> {
-                            if (srcActive) {
-                                totalAccountBalance = totalAccountBalance.subtract(t.getAmount());
-                            }
-                        }
-                        case TRANSFER -> {
-                            if (srcActive) {
-                                totalAccountBalance = totalAccountBalance.subtract(t.getAmount());
-                            }
-                            if (dstActive) {
-                                totalAccountBalance = totalAccountBalance.add(t.getAmount());
-                            }
-                        }
-                    }
-                }
+            Map<UUID, BigDecimal> balancesByAccount = AccountBalanceCalculator.computeCurrentBalances(
+                    activeAccounts, allTransactions, LocalDate.now()
+            );
+            for (BigDecimal balance : balancesByAccount.values()) {
+                totalAccountBalance = totalAccountBalance.add(balance);
             }
         }
 
@@ -199,17 +158,19 @@ public class GetFinancialSummaryUseCase {
         Map<UUID, BigDecimal> spentByInvoice = new HashMap<>();
         if (invoiceTransactions != null) {
             for (Transaction tx : invoiceTransactions) {
-                if (tx.getInvoiceId() != null
-                        && tx.getStatus() == TransactionStatus.COMPLETED
-                        && tx.getType() == TransactionType.EXPENSE) {
-                    spentByInvoice.merge(tx.getInvoiceId(), tx.getAmount(), BigDecimal::add);
+                if (tx.getInvoiceId() != null && tx.getStatus() == TransactionStatus.COMPLETED) {
+                    if (tx.getType() == TransactionType.EXPENSE) {
+                        spentByInvoice.merge(tx.getInvoiceId(), tx.getAmount(), BigDecimal::add);
+                    } else if (tx.isCardInvoiceCredit()) {
+                        spentByInvoice.merge(tx.getInvoiceId(), tx.getAmount().negate(), BigDecimal::add);
+                    }
                 }
             }
         }
 
         BigDecimal totalPending = BigDecimal.ZERO;
         for (CreditCardInvoice inv : unpaidInvoices) {
-            BigDecimal invoiceSpent = spentByInvoice.getOrDefault(inv.getId(), BigDecimal.ZERO);
+            BigDecimal invoiceSpent = spentByInvoice.getOrDefault(inv.getId(), BigDecimal.ZERO).max(BigDecimal.ZERO);
             BigDecimal paid = inv.getPaidAmount() != null ? inv.getPaidAmount() : BigDecimal.ZERO;
             BigDecimal remaining = invoiceSpent.subtract(paid).max(BigDecimal.ZERO);
             totalPending = totalPending.add(remaining);

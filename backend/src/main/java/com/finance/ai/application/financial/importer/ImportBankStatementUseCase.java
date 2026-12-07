@@ -22,15 +22,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class ImportBankStatementUseCase {
+
+    private static final Pattern EXTERNAL_ID_NOTE_PATTERN = Pattern.compile("\\[ID:\\s*([^\\]]+)\\]");
 
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
@@ -146,7 +152,10 @@ public class ImportBankStatementUseCase {
         }
 
         var existingTransactions = transactionRepository.findAllByUserId(userId);
-        Set<String> existingSignatures = new HashSet<>();
+        Set<String> existingExternalIds = new HashSet<>();
+        Map<String, Transaction> existingOrphansByExtId = new HashMap<>();
+        Map<String, Deque<Transaction>> existingOrphansBySig = new HashMap<>();
+        Map<String, Deque<Transaction>> existingUnmatchedBySig = new HashMap<>();
         Map<String, Transaction> existingInstallmentMap = new HashMap<>();
 
         for (var tx : existingTransactions) {
@@ -154,15 +163,29 @@ public class ImportBankStatementUseCase {
                     ? (tx.getInvoiceId() != null || tx.getAccountId() == null)
                     : (targetAccountId.equals(tx.getAccountId()) || tx.getAccountId() == null);
             if (matchesScope) {
-                String sig = tx.getAccrualDate() + "|" + tx.getAmount() + "|" + tx.getDescription().toLowerCase().trim();
-                existingSignatures.add(sig);
+                boolean isOrphanCardTx = (targetCard != null && tx.getInvoiceId() == null && tx.getAccountId() == null);
+                String sig = buildTypedSignature(tx.getType(), tx.getAccrualDate(), tx.getAmount(), tx.getDescription());
+                String extractedExtId = extractExternalId(tx.getNotes());
+
+                if (extractedExtId != null) {
+                    String extKey = buildExternalIdKey(tx.getType(), extractedExtId);
+                    existingExternalIds.add(extKey);
+                    if (isOrphanCardTx) {
+                        existingOrphansByExtId.putIfAbsent(extKey, tx);
+                    }
+                } else if (isOrphanCardTx) {
+                    existingOrphansBySig.computeIfAbsent(sig, k -> new ArrayDeque<>()).addLast(tx);
+                } else {
+                    existingUnmatchedBySig.computeIfAbsent(sig, k -> new ArrayDeque<>()).addLast(tx);
+                }
 
                 var matchOpt = installmentDetector.detect(tx.getDescription());
                 if (matchOpt.isPresent()) {
                     var m = matchOpt.get();
                     var ym = java.time.YearMonth.from(tx.getAccrualDate());
                     String canonicalSig = ym + "|" + tx.getAmount() + "|" + m.cleanMerchant() + "|" + m.current() + "/" + m.total();
-                    existingInstallmentMap.put(canonicalSig, tx);
+                    // Prefere manter a parcela já vinculada à fatura no mapa canônico caso exista mais de uma
+                    existingInstallmentMap.merge(canonicalSig, tx, (oldTx, newTx) -> oldTx.getInvoiceId() != null ? oldTx : newTx);
                 }
             }
         }
@@ -175,8 +198,6 @@ public class ImportBankStatementUseCase {
         Map<LocalDate, CreditCardInvoice> invoiceCache = new HashMap<>();
 
         for (var item : parsedItems) {
-            String itemSig = item.date() + "|" + item.amount() + "|" + item.description().toLowerCase().trim();
-
             TransactionType type;
             if (isInvoicePaymentDescription(item.description())) {
                 // Prevenção crítica de dupla contagem: tanto em débito de conta corrente quanto em crédito de fatura
@@ -193,6 +214,11 @@ public class ImportBankStatementUseCase {
                 skippedCount++;
                 continue;
             }
+
+            String extKey = (item.externalId() != null && !item.externalId().isBlank())
+                    ? buildExternalIdKey(type, item.externalId().trim())
+                    : null;
+            String itemSig = buildTypedSignature(type, item.date(), item.amount(), item.description());
 
             var origin = switch (fileType) {
                 case "OFX" -> TransactionOrigin.OFX_IMPORT;
@@ -224,10 +250,10 @@ public class ImportBankStatementUseCase {
                 }
             }
 
-            // Se destino for Cartão de Crédito, resolve a fatura correta pelo ciclo de fechamento (ou mês informado)
+            // Se destino for Cartão de Crédito, vincula tanto compras (EXPENSE) quanto estornos/créditos (INCOME) à fatura correta
             CreditCardInvoice resolvedInvoice = null;
             LocalDate resolvedInvoiceMonth = null;
-            if (targetCard != null && type == TransactionType.EXPENSE) {
+            if (targetCard != null && (type == TransactionType.EXPENSE || type == TransactionType.INCOME)) {
                 resolvedInvoiceMonth = (invoiceReferenceMonth != null)
                         ? invoiceReferenceMonth.withDayOfMonth(1)
                         : InvoiceCycleCalculator.resolveInvoiceMonth(item.date(), targetCard.getClosingDay());
@@ -236,45 +262,69 @@ public class ImportBankStatementUseCase {
 
             LocalDate settlementDate = resolvedInvoice != null ? resolvedInvoice.getDueDate() : item.date();
 
-            boolean isExactDuplicate = existingSignatures.contains(itemSig);
+            boolean matchedByExternalId = extKey != null && existingExternalIds.contains(extKey);
+            Deque<Transaction> orphanQueue = (targetCard != null && resolvedInvoice != null)
+                    ? existingOrphansBySig.get(itemSig)
+                    : null;
+            boolean hasOrphanBySig = orphanQueue != null && !orphanQueue.isEmpty();
+            Deque<Transaction> unmatchedQueue = existingUnmatchedBySig.get(itemSig);
+            boolean hasUnmatchedBySig = unmatchedQueue != null && !unmatchedQueue.isEmpty();
             boolean isInstallmentDuplicate = canonicalSig != null && existingInstallmentMap.containsKey(canonicalSig);
 
-            if (isExactDuplicate || isInstallmentDuplicate) {
-                skippedCount++;
-
-                if (isInstallmentDuplicate) {
-                    var existingTx = existingInstallmentMap.get(canonicalSig);
-                    if (existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente")) {
-                        String notesPrefix = (recurringGroupId != null)
-                                ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
-                                : "";
-                        var updated = existingTx.withUpdates(
-                                existingTx.getType(),
-                                existingTx.getAmount(),
-                                item.date(),
-                                settlementDate,
-                                item.description(),
-                                targetCard != null ? null : existingTx.getAccountId(),
-                                existingTx.getDestinationAccountId(),
-                                existingTx.getCategoryId(),
-                                notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "") + " [Conciliado com fatura]"
-                        );
-                        if (resolvedInvoice != null) {
-                            updated = updated.withInvoice(
-                                    resolvedInvoice.getId(),
-                                    itemMatchOpt.get().current(),
-                                    itemMatchOpt.get().total(),
-                                    existingTx.getParentTransactionId()
-                            );
-                        }
-                        transactionRepository.save(updated);
-                        existingInstallmentMap.put(canonicalSig, updated);
+            if (matchedByExternalId) {
+                Transaction orphanById = existingOrphansByExtId.remove(extKey);
+                if (orphanById != null && targetCard != null && resolvedInvoice != null) {
+                    Transaction relinked = relinkOrphanToInvoice(orphanById, resolvedInvoice, settlementDate, item, itemMatchOpt, fileType, recurringGroupId);
+                    transactionRepository.save(relinked);
+                    if (canonicalSig != null) {
+                        existingInstallmentMap.put(canonicalSig, relinked);
                     }
+                    importedCount++;
+                } else {
+                    skippedCount++;
+                }
+            } else if (hasOrphanBySig) {
+                Transaction orphan = orphanQueue.pollFirst();
+                Transaction relinked = relinkOrphanToInvoice(orphan, resolvedInvoice, settlementDate, item, itemMatchOpt, fileType, recurringGroupId);
+                transactionRepository.save(relinked);
+                if (extKey != null) {
+                    existingExternalIds.add(extKey);
+                }
+                if (canonicalSig != null) {
+                    existingInstallmentMap.put(canonicalSig, relinked);
+                }
+                importedCount++;
+            } else if (hasUnmatchedBySig) {
+                unmatchedQueue.pollFirst();
+                if (extKey != null) {
+                    existingExternalIds.add(extKey);
+                }
+                skippedCount++;
+            } else if (isInstallmentDuplicate) {
+                var existingTx = existingInstallmentMap.get(canonicalSig);
+                boolean isProjected = existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente");
+                boolean isOrphanInstallment = targetCard != null && resolvedInvoice != null
+                        && existingTx.getInvoiceId() == null && existingTx.getAccountId() == null;
+
+                if (isProjected || isOrphanInstallment) {
+                    var updated = relinkOrphanToInvoice(existingTx, resolvedInvoice, settlementDate, item, itemMatchOpt, fileType, recurringGroupId);
+                    transactionRepository.save(updated);
+                    existingInstallmentMap.put(canonicalSig, updated);
+                    if (extKey != null) {
+                        existingExternalIds.add(extKey);
+                    }
+                    if (isOrphanInstallment && !isProjected) {
+                        importedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                } else {
+                    skippedCount++;
                 }
             } else {
                 String notesPrefix = (recurringGroupId != null)
                         ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
-                        : "";
+                        : (targetCard != null && type == TransactionType.INCOME ? "Estorno/crédito em fatura | " : "");
 
                 var transaction = Transaction.create(
                         userId,
@@ -297,7 +347,9 @@ public class ImportBankStatementUseCase {
                 }
 
                 transactionRepository.save(transaction);
-                existingSignatures.add(itemSig);
+                if (extKey != null) {
+                    existingExternalIds.add(extKey);
+                }
                 if (canonicalSig != null) {
                     existingInstallmentMap.put(canonicalSig, transaction);
                 }
@@ -314,9 +366,13 @@ public class ImportBankStatementUseCase {
                         String futureDesc = installmentDetector.generateNextInstallmentDescription(item.description(), m, p);
                         var futureYm = java.time.YearMonth.from(futureDate);
                         String futureCanonicalSig = futureYm + "|" + item.amount() + "|" + m.cleanMerchant() + "|" + p + "/" + m.total();
-                        String futureExactSig = futureDate + "|" + item.amount() + "|" + futureDesc.toLowerCase().trim();
+                        String futureExactSig = buildTypedSignature(TransactionType.EXPENSE, futureDate, item.amount(), futureDesc);
 
-                        if (!existingInstallmentMap.containsKey(futureCanonicalSig) && !existingSignatures.contains(futureExactSig)) {
+                        boolean futureAlreadyExists = existingInstallmentMap.containsKey(futureCanonicalSig)
+                                || (existingUnmatchedBySig.containsKey(futureExactSig) && !existingUnmatchedBySig.get(futureExactSig).isEmpty())
+                                || (existingOrphansBySig.containsKey(futureExactSig) && !existingOrphansBySig.get(futureExactSig).isEmpty());
+
+                        if (!futureAlreadyExists) {
                             String futureNotesPrefix = (recurringGroupId != null)
                                     ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + p + "/" + m.total() + ") | "
                                     : "";
@@ -345,7 +401,6 @@ public class ImportBankStatementUseCase {
                             }
 
                             transactionRepository.save(futureTx);
-                            existingSignatures.add(futureExactSig);
                             existingInstallmentMap.put(futureCanonicalSig, futureTx);
                             importedCount++;
                         }
@@ -423,6 +478,66 @@ public class ImportBankStatementUseCase {
                 referenceMonth,
                 referenceMonthDisplay
         );
+    }
+
+    private String buildTypedSignature(TransactionType type, LocalDate date, BigDecimal amount, String description) {
+        String normalizedDesc = description != null ? description.toLowerCase().trim() : "";
+        return type + "|" + date + "|" + amount + "|" + normalizedDesc;
+    }
+
+    private String buildExternalIdKey(TransactionType type, String externalId) {
+        return "ID:" + type + "|" + externalId.trim();
+    }
+
+    private String extractExternalId(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return null;
+        }
+        Matcher matcher = EXTERNAL_ID_NOTE_PATTERN.matcher(notes);
+        if (matcher.find()) {
+            String extracted = matcher.group(1).trim();
+            return extracted.isEmpty() ? null : extracted;
+        }
+        return null;
+    }
+
+    private Transaction relinkOrphanToInvoice(Transaction existingTx,
+                                              CreditCardInvoice resolvedInvoice,
+                                              LocalDate settlementDate,
+                                              ParsedTransactionItem item,
+                                              java.util.Optional<InstallmentDetector.InstallmentMatch> itemMatchOpt,
+                                              String fileType,
+                                              UUID recurringGroupId) {
+        String notesPrefix = (recurringGroupId != null && itemMatchOpt.isPresent())
+                ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
+                : (existingTx.getType() == TransactionType.INCOME ? "Estorno/crédito em fatura | " : "");
+
+        String newNotes = notesPrefix + "Importado via " + fileType
+                + (item.externalId() != null && !item.externalId().isBlank() ? " [ID: " + item.externalId().trim() + "]" : "")
+                + " [Conciliado com fatura]";
+
+        var updated = existingTx.withUpdates(
+                existingTx.getType(),
+                existingTx.getAmount(),
+                item.date(),
+                settlementDate,
+                item.description(),
+                null,
+                existingTx.getDestinationAccountId(),
+                existingTx.getCategoryId(),
+                newNotes
+        );
+        if (resolvedInvoice != null) {
+            Integer instNum = itemMatchOpt.map(InstallmentDetector.InstallmentMatch::current).orElse(existingTx.getInstallmentNumber());
+            Integer instTot = itemMatchOpt.map(InstallmentDetector.InstallmentMatch::total).orElse(existingTx.getTotalInstallments());
+            updated = updated.withInvoice(
+                    resolvedInvoice.getId(),
+                    instNum,
+                    instTot,
+                    existingTx.getParentTransactionId()
+            );
+        }
+        return updated;
     }
 
     private CreditCardInvoice getOrCreateInvoiceCached(CreditCard card, LocalDate invoiceMonth, Map<LocalDate, CreditCardInvoice> cache) {

@@ -287,4 +287,105 @@ class CreditCardInvoiceEngineTest {
 
         verify(creditCardRepository).deleteByIdAndUserId(card.getId(), userId);
     }
+
+    @Test
+    @DisplayName("OFX Cartão: importa 2 compras iguais no mesmo dia com FITIDs distintos, vincula estornos em qualquer ordem, revincula órfãos e fecha fatura no centavo")
+    void shouldHandleSameDayFitIdsCardRefundsAndOrphansAccurately() throws Exception {
+        UUID userId = UUID.randomUUID();
+        var card = CreditCard.create(userId, "Nubank", new BigDecimal("16000.00"), 5, 14);
+        var decInvoice = CreditCardInvoice.create(card.getId(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 14));
+
+        // 1) Parcela órfã de cartão excluído anteriormente (invoiceId=null, accountId=null)
+        var orphanNov6 = Transaction.create(userId, TransactionType.EXPENSE, new BigDecimal("110.00"),
+                LocalDate.of(2026, 11, 6), LocalDate.of(2026, 11, 10),
+                "Cresci e Perdi Umuaram - Parcela 3/3", null, null, null, TransactionOrigin.CSV_IMPORT, "Importado via CSV");
+
+        // OFX real:
+        // - 2 compras idênticas no mesmo dia (01/12, R$ 46,75) com FITIDs diferentes -> AMBAS devem entrar
+        // - Compra -46,79 (28/11) ANTES do estorno +46,79 (mesmo FITID) -> ambos vinculados à fatura, saldo líquido 0
+        // - Estorno +53,33 (21/11) ANTES da compra -53,33 (mesmo FITID) -> ambos vinculados à fatura, saldo líquido 0
+        // - Parcela 3/3 de 06/11 (R$ 110,00) -> revincula o registro órfão sem duplicar
+        // - Pagamento recebido (+4036,39) -> ignorado na fatura
+        // Total líquido esperado da fatura = 46,75 + 46,75 + 110,00 = 203,50
+        String ofx = """
+                OFXHEADER:100
+                <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261201000000[-3:BRT]</DTPOSTED><TRNAMT>-46.75</TRNAMT><FITID>fit-keeta-1</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261201000000[-3:BRT]</DTPOSTED><TRNAMT>-46.75</TRNAMT><FITID>fit-keeta-2</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261128000000[-3:BRT]</DTPOSTED><TRNAMT>-46.79</TRNAMT><FITID>fit-ifood-ref</FITID><MEMO>iFood - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261128000000[-3:BRT]</DTPOSTED><TRNAMT>46.79</TRNAMT><FITID>fit-ifood-ref</FITID><MEMO>iFood - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261121000000[-3:BRT]</DTPOSTED><TRNAMT>53.33</TRNAMT><FITID>fit-keeta-ref</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261121000000[-3:BRT]</DTPOSTED><TRNAMT>-53.33</TRNAMT><FITID>fit-keeta-ref</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261109000000[-3:BRT]</DTPOSTED><TRNAMT>4036.39</TRNAMT><FITID>fit-pgto</FITID><MEMO>Pagamento recebido</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261106000000[-3:BRT]</DTPOSTED><TRNAMT>-110.00</TRNAMT><FITID>fit-cresci</FITID><MEMO>Cresci e Perdi Umuaram - Parcela 3/3</MEMO></STMTTRN>
+                </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+                """;
+
+        Map<UUID, Transaction> dbStore = new LinkedHashMap<>();
+        dbStore.put(orphanNov6.getId(), orphanNov6);
+
+        when(creditCardRepository.findByIdAndUserId(card.getId(), userId)).thenReturn(Optional.of(card));
+        when(invoiceRepository.findByCreditCardIdAndReferenceMonth(card.getId(), LocalDate.of(2026, 12, 1)))
+                .thenReturn(Optional.of(decInvoice));
+        when(transactionRepository.findAllByUserId(userId)).thenAnswer(inv -> new ArrayList<>(dbStore.values()));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+            Transaction tx = inv.getArgument(0);
+            dbStore.put(tx.getId(), tx);
+            return tx;
+        });
+        when(importBatchRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var importUseCase = new ImportBankStatementUseCase(
+                accountRepository, transactionRepository, importBatchRepository,
+                merchantCategoryClassifier, creditCardRepository, invoiceRepository
+        );
+
+        // 1a importação
+        var firstRun = importUseCase.execute(
+                userId, null, card.getId(), null, "Nubank_2026-12-13.ofx",
+                ofx.getBytes(StandardCharsets.UTF_8), true
+        );
+        assertThat(firstRun.importedCount()).isEqualTo(7); // 6 novos + 1 órfão revinculado
+        assertThat(firstRun.skippedCount()).isEqualTo(1);  // Pagamento recebido ignorado
+        assertThat(dbStore).hasSize(7); // Órfão atualizado no mesmo ID (zero duplicata!)
+
+        // Todos os 7 registros devem estar vinculados à fatura de Dezembro
+        assertThat(dbStore.values()).allSatisfy(tx -> {
+            assertThat(tx.getInvoiceId()).isEqualTo(decInvoice.getId());
+            assertThat(tx.getSettlementDate()).isEqualTo(LocalDate.of(2026, 12, 14));
+        });
+
+        // 2a importação do MESMO OFX: 100% idempotente (0 novos, 8 ignorados!)
+        var secondRun = importUseCase.execute(
+                userId, null, card.getId(), null, "Nubank_2026-12-13.ofx",
+                ofx.getBytes(StandardCharsets.UTF_8), true
+        );
+        assertThat(secondRun.importedCount()).isEqualTo(0);
+        assertThat(secondRun.skippedCount()).isEqualTo(8);
+        assertThat(dbStore).hasSize(7);
+
+        // Valida ListInvoicesUseCase: total líquido da fatura = 46.75 + 46.75 + 110.00 = 203.50 (estornos abatidos!)
+        when(invoiceRepository.findAllByCreditCardId(card.getId())).thenReturn(List.of(decInvoice));
+        when(transactionRepository.findAllByUserIdAndInvoiceIdIn(userId, List.of(decInvoice.getId())))
+                .thenReturn(new ArrayList<>(dbStore.values()));
+
+        var listInvoices = new ListInvoicesUseCase(creditCardRepository, invoiceRepository, transactionRepository);
+        var summaries = listInvoices.executeDetailed(userId, card.getId());
+        assertThat(summaries).hasSize(1);
+        assertThat(summaries.get(0).totalAmount()).isEqualByComparingTo("203.50");
+        assertThat(summaries.get(0).remainingAmount()).isEqualByComparingTo("203.50");
+
+        // Valida GetFinancialSummaryUseCase: totalIncome = 0 (estorno não é receita!), totalExpense = 203.50, openInvoicesTotal = 203.50
+        when(accountRepository.findAllByUserId(userId)).thenReturn(List.of());
+        when(creditCardRepository.findAllByUserId(userId)).thenReturn(List.of(card));
+        when(invoiceRepository.findAllByCreditCardIdIn(List.of(card.getId()))).thenReturn(List.of(decInvoice));
+        when(transactionRepository.findAllByUserIdAndPeriod(userId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), AccountingBasis.CASH))
+                .thenReturn(new ArrayList<>(dbStore.values()));
+
+        var summaryUseCase = new GetFinancialSummaryUseCase(transactionRepository, accountRepository, creditCardRepository, invoiceRepository);
+        var summary = summaryUseCase.execute(userId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), AccountingBasis.CASH);
+        assertThat(summary.totalIncome()).isEqualByComparingTo("0.00");
+        assertThat(summary.totalExpense()).isEqualByComparingTo("203.50");
+        assertThat(summary.openInvoicesTotal()).isEqualByComparingTo("203.50");
+    }
 }

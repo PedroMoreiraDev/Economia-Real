@@ -60,7 +60,9 @@ public class GetAnalyticsOverviewUseCase {
             BigDecimal exp = BigDecimal.ZERO;
 
             for (Transaction tx : txs) {
-                if (tx.getType() == TransactionType.INCOME) {
+                if (tx.isCardInvoiceCredit()) {
+                    exp = exp.subtract(tx.getAmount());
+                } else if (tx.getType() == TransactionType.INCOME) {
                     inc = inc.add(tx.getAmount());
                 } else if (tx.getType() == TransactionType.EXPENSE) {
                     // Sem dupla contagem: despesas primárias
@@ -69,7 +71,7 @@ public class GetAnalyticsOverviewUseCase {
             }
 
             inc = inc.setScale(2, RoundingMode.HALF_EVEN);
-            exp = exp.setScale(2, RoundingMode.HALF_EVEN);
+            exp = exp.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal net = inc.subtract(exp).setScale(2, RoundingMode.HALF_EVEN);
 
             String monthName = m.getMonth().getDisplayName(TextStyle.SHORT, PT_BR);
@@ -104,9 +106,16 @@ public class GetAnalyticsOverviewUseCase {
                 if (tx.getCategoryId() != null) {
                     expenseByCat.merge(tx.getCategoryId(), val, BigDecimal::add);
                 }
+            } else if (tx.isCardInvoiceCredit()) {
+                BigDecimal val = tx.getAmount();
+                totalExpenses = totalExpenses.subtract(val);
+                if (tx.getCategoryId() != null) {
+                    expenseByCat.merge(tx.getCategoryId(), val.negate(), BigDecimal::add);
+                }
             }
         }
-        totalExpenses = totalExpenses.setScale(2, RoundingMode.HALF_EVEN);
+        expenseByCat.entrySet().removeIf(e -> e.getValue().compareTo(BigDecimal.ZERO) <= 0);
+        totalExpenses = totalExpenses.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN);
 
         List<AnalyticsOverviewDto.CategoryDistributionDto> categoryDistribution = new ArrayList<>();
         for (Map.Entry<UUID, BigDecimal> entry : expenseByCat.entrySet()) {

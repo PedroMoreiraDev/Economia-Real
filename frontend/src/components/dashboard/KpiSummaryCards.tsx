@@ -7,6 +7,8 @@ interface KpiSummaryCardsProps {
   incomeCount: number;
   effectiveGlobalLimit: number;
   accountingBasis?: AccountingBasis;
+  hasAccounts?: boolean;
+  onAdjustAccountBalance?: () => void;
   onOpenCardsTab?: () => void;
   formatValue: (amount: number) => string;
 }
@@ -69,6 +71,8 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
   incomeCount,
   effectiveGlobalLimit,
   accountingBasis = 'CASH',
+  hasAccounts = false,
+  onAdjustAccountBalance,
   onOpenCardsTab,
   formatValue,
 }) => {
@@ -76,7 +80,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
   const openInvoices = summary.openInvoicesTotal ?? 0;
   const accountBalance = summary.totalAccountBalance ?? 0;
   const availableBalance = summary.availableBalance ?? (accountBalance - openInvoices);
-  const showPatrimonyStrip = openInvoices > 0 || accountBalance !== 0;
+  const showPatrimonyStrip = openInvoices > 0 || accountBalance !== 0 || hasAccounts;
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -272,7 +276,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
         <div className="rounded-2xl bg-[#102D25] text-[#FAF8F4] border border-[#D4A94F]/35 px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-center divide-y sm:divide-y-0 sm:divide-x divide-[#214E3E]">
             {/* 1. Saldo em Conta (Banco) */}
-            <div className="flex items-center justify-between sm:justify-start gap-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="h-9 w-9 rounded-xl bg-[#16382E] border border-[#2B6B54] text-[#78C6A3] flex items-center justify-center shrink-0">
                   <Landmark className="h-4 w-4 stroke-[2.2]" />
@@ -283,7 +287,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
                       Saldo em Conta
                     </span>
                     <KpiTooltip
-                      text="Dinheiro efetivamente nas suas contas bancárias (saldo inicial + entradas − saídas em conta − pagamentos de fatura)."
+                      text="Dinheiro efetivamente nas suas contas bancárias hoje (saldo inicial + entradas − saídas em conta − pagamentos de fatura efetivados até hoje)."
                       align="left"
                     />
                   </div>
@@ -292,6 +296,15 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
                   </p>
                 </div>
               </div>
+              {onAdjustAccountBalance && (
+                <button
+                  type="button"
+                  onClick={onAdjustAccountBalance}
+                  className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#1C4939] hover:bg-[#245B47] text-[#78C6A3] border border-[#2B6B54] transition-colors shrink-0"
+                >
+                  Ajustar saldo
+                </button>
+              )}
             </div>
 
             {/* 2. Faturas em Aberto */}
@@ -306,7 +319,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
                       Faturas em Aberto
                     </span>
                     <KpiTooltip
-                      text="Total acumulado em faturas de cartão de crédito ainda não pagas. Este valor já está comprometido do seu saldo."
+                      text="Total em faturas de cartão de crédito ainda não pagas com vencimento até o mês selecionado. Parcelas de meses futuros consomem apenas o limite do cartão."
                       align="center"
                     />
                   </div>

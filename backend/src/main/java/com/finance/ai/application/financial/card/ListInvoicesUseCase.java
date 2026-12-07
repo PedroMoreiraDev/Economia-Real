@@ -63,11 +63,15 @@ public class ListInvoicesUseCase {
             List<UUID> invoiceIds = invoices.stream().map(CreditCardInvoice::getId).toList();
             List<Transaction> txs = transactionRepository.findAllByUserIdAndInvoiceIdIn(userId, invoiceIds);
             for (Transaction tx : txs) {
-                if (tx.getInvoiceId() != null
-                        && tx.getStatus() == TransactionStatus.COMPLETED
-                        && tx.getType() == TransactionType.EXPENSE) {
-                    totalsByInvoice.merge(tx.getInvoiceId(), tx.getAmount(), BigDecimal::add);
-                    countsByInvoice.merge(tx.getInvoiceId(), 1, Integer::sum);
+                if (tx.getInvoiceId() != null && tx.getStatus() == TransactionStatus.COMPLETED) {
+                    if (tx.getType() == TransactionType.EXPENSE) {
+                        totalsByInvoice.merge(tx.getInvoiceId(), tx.getAmount(), BigDecimal::add);
+                        countsByInvoice.merge(tx.getInvoiceId(), 1, Integer::sum);
+                    } else if (tx.isCardInvoiceCredit()) {
+                        // Estornos/créditos na fatura abatem o valor devido no ciclo
+                        totalsByInvoice.merge(tx.getInvoiceId(), tx.getAmount().negate(), BigDecimal::add);
+                        countsByInvoice.merge(tx.getInvoiceId(), 1, Integer::sum);
+                    }
                 }
             }
         }
@@ -75,6 +79,7 @@ public class ListInvoicesUseCase {
         List<InvoiceSummary> summaries = new ArrayList<>(invoices.size());
         for (CreditCardInvoice inv : invoices) {
             BigDecimal total = totalsByInvoice.getOrDefault(inv.getId(), BigDecimal.ZERO)
+                    .max(BigDecimal.ZERO)
                     .setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal paid = inv.getPaidAmount() != null
                     ? inv.getPaidAmount().setScale(2, RoundingMode.HALF_EVEN)
