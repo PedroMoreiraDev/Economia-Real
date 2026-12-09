@@ -51,8 +51,16 @@ class TransactionRepositoryAdapter implements TransactionRepository {
 
     @Override
     public List<Transaction> findAllByUserIdAndNotesStartingWith(UUID userId, String notesPrefix) {
-        return jpa.findAllByUserIdAndNotesStartingWith(userId, notesPrefix)
+        if (notesPrefix == null || notesPrefix.isBlank()) {
+            return List.of();
+        }
+        // A coluna notes é criptografada em repouso (AES-256-GCM com IV aleatório),
+        // portanto consultas SQL LIKE não encontram o texto claro. Filtramos em memória
+        // após a descriptografia automática do JPA, mantendo estrito isolamento por userId.
+        return jpa.findAllByUserIdOrderByAccrualDateDescCreatedAtDesc(userId)
                 .stream()
+                .filter(e -> e.getNotes() != null
+                        && (e.getNotes().startsWith(notesPrefix) || e.getNotes().contains(notesPrefix)))
                 .map(this::toDomain)
                 .toList();
     }
@@ -71,7 +79,18 @@ class TransactionRepositoryAdapter implements TransactionRepository {
 
     @Override
     public void deleteAllByUserIdAndNotesStartingWith(UUID userId, String notesPrefix) {
-        jpa.deleteAllByUserIdAndNotesStartingWith(userId, notesPrefix);
+        if (notesPrefix == null || notesPrefix.isBlank()) {
+            return;
+        }
+        // Filtra após descriptografia em memória pelo mesmo motivo (AES-256-GCM em notes).
+        var matching = jpa.findAllByUserIdOrderByAccrualDateDescCreatedAtDesc(userId)
+                .stream()
+                .filter(e -> e.getNotes() != null
+                        && (e.getNotes().startsWith(notesPrefix) || e.getNotes().contains(notesPrefix)))
+                .toList();
+        if (!matching.isEmpty()) {
+            jpa.deleteAll(matching);
+        }
     }
 
     private Transaction toDomain(TransactionJpaEntity e) {

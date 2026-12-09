@@ -27,14 +27,7 @@ interface TransactionSpringDataRepository extends JpaRepository<TransactionJpaEn
                                                                                         @Param("endDate") LocalDate endDate,
                                                                                         org.springframework.data.domain.Pageable pageable);
 
-    @Query("SELECT t FROM TransactionJpaEntity t WHERE t.userId = :userId AND t.notes LIKE CONCAT(:prefix, '%')")
-    List<TransactionJpaEntity> findAllByUserIdAndNotesStartingWith(@Param("userId") UUID userId, @Param("prefix") String prefix);
-
     Optional<TransactionJpaEntity> findByIdAndUserId(UUID id, UUID userId);
 
     void deleteByIdAndUserId(UUID id, UUID userId);
-
-    @Modifying
-    @Query("DELETE FROM TransactionJpaEntity t WHERE t.userId = :userId AND t.notes LIKE CONCAT(:prefix, '%')")
-    void deleteAllByUserIdAndNotesStartingWith(@Param("userId") UUID userId, @Param("prefix") String prefix);
 }

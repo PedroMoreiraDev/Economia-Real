@@ -72,8 +72,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       ));
       setIsRecurring(isRec);
       setUpdateFutureRecurring(true);
-      if (transactionToEdit.recurringRemaining) {
-        setReplicateMonths(transactionToEdit.recurringRemaining);
+      if (typeof transactionToEdit.recurringRemaining === 'number') {
+        // recurringRemaining conta apenas meses FUTUROS após o atual; o picker inclui o mês atual (+1)
+        setReplicateMonths(Math.max(1, transactionToEdit.recurringRemaining + 1));
       } else if (transactionToEdit.recurringTotal) {
         setReplicateMonths(transactionToEdit.recurringTotal);
       } else {

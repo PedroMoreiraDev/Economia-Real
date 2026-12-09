@@ -78,11 +78,15 @@ public class UpdateTransactionUseCase {
         }
 
         String existingPrefix = extractRecurringPrefix(existing.getNotes());
+        String userNotePart = (notes != null && !notes.isBlank() && (existingPrefix == null || !notes.contains(existingPrefix)))
+                ? " | " + notes.trim()
+                : "";
         String finalNotes = notes;
-        if (existingPrefix != null && (type == TransactionType.INCOME || existing.getType() == TransactionType.INCOME)) {
+        if (existingPrefix != null) {
             if (notes == null || notes.isBlank() || !notes.contains(existingPrefix)) {
-                String userPart = (notes != null && !notes.isBlank()) ? " | " + notes.trim() : "";
-                finalNotes = existingPrefix + " - Entrada recorrente: " + description.trim() + userPart;
+                String typeLabel = resolveRecurringTypeLabel(existingPrefix, type);
+                String existingCounter = extractRecurringCounter(existing.getNotes());
+                finalNotes = existingPrefix + existingCounter + " | " + typeLabel + description.trim() + userNotePart;
             }
         }
 
@@ -106,17 +110,49 @@ public class UpdateTransactionUseCase {
             var linked = transactionRepository.findAllByUserIdAndNotesStartingWith(userId, prefix);
             int newDay = accrualDate.getDayOfMonth();
             Integer newSettlementDay = settlementDate != null ? settlementDate.getDayOfMonth() : null;
+            String typeLabel = resolveRecurringTypeLabel(prefix, type);
 
             if (replicateMonths != null && replicateMonths > 0) {
                 int monthsToProject = Math.min(replicateMonths, 60);
+                java.time.YearMonth currentYm = java.time.YearMonth.from(accrualDate);
+
+                // Conta quantas ocorrências passadas (anteriores ao mês editado) existem no grupo
+                int pastCount = 0;
                 java.util.Map<java.time.YearMonth, Transaction> existingByYearMonth = new java.util.HashMap<>();
                 for (Transaction linkedTx : linked) {
-                    existingByYearMonth.put(java.time.YearMonth.from(linkedTx.getAccrualDate()), linkedTx);
+                    if (linkedTx.getId().equals(saved.getId())) {
+                        continue;
+                    }
+                    java.time.YearMonth txYm = java.time.YearMonth.from(linkedTx.getAccrualDate());
+                    if (txYm.isBefore(currentYm)) {
+                        pastCount++;
+                    } else if (!txYm.equals(currentYm)) {
+                        existingByYearMonth.putIfAbsent(txYm, linkedTx);
+                    }
                 }
 
+                int totalSeries = pastCount + monthsToProject;
                 java.util.Set<java.time.YearMonth> targetYearMonths = new java.util.HashSet<>();
+                targetYearMonths.add(currentYm);
 
-                for (int i = 0; i < monthsToProject; i++) {
+                // Atualiza as notas do lançamento atual (i = 0) com a contagem coerente, SEM nunca criar duplicata
+                String currentCounter = totalSeries > 1 ? " (" + (pastCount + 1) + "/" + totalSeries + ")" : "";
+                String currentNotes = prefix + currentCounter + " | " + typeLabel + description.trim() + userNotePart;
+                if (!currentNotes.equals(saved.getNotes())) {
+                    saved = transactionRepository.save(saved.withUpdates(
+                            type,
+                            amount,
+                            accrualDate,
+                            settlementDate,
+                            description.trim(),
+                            accountId,
+                            destinationAccountId,
+                            categoryId,
+                            currentNotes
+                    ));
+                }
+
+                for (int i = 1; i < monthsToProject; i++) {
                     LocalDate monthDate = accrualDate.plusMonths(i);
                     java.time.YearMonth ym = java.time.YearMonth.from(monthDate);
                     targetYearMonths.add(ym);
@@ -132,9 +168,8 @@ public class UpdateTransactionUseCase {
                         futureSettlement = monthDate.withDayOfMonth(Math.min(sDay, maxSettlementDays));
                     }
 
-                    String counter = monthsToProject > 1 ? " (" + (i + 1) + "/" + monthsToProject + ")" : "";
-                    String typeLabel = prefix.startsWith("RECURRING_EXPENSE:") ? "Despesa recorrente: " : (prefix.startsWith("RECURRING_BILL:") ? "Lançamento do custo fixo: " : "Entrada recorrente: ");
-                    String futureNotes = prefix + counter + " | " + typeLabel + description.trim();
+                    String counter = totalSeries > 1 ? " (" + (pastCount + i + 1) + "/" + totalSeries + ")" : "";
+                    String futureNotes = prefix + counter + " | " + typeLabel + description.trim() + userNotePart;
 
                     Transaction linkedTx = existingByYearMonth.get(ym);
                     if (linkedTx != null) {
@@ -169,15 +204,18 @@ public class UpdateTransactionUseCase {
 
                 // Remove transações futuras vinculadas que ultrapassem o novo limite projetado
                 for (Transaction linkedTx : linked) {
+                    if (linkedTx.getId().equals(saved.getId())) {
+                        continue;
+                    }
                     java.time.YearMonth ym = java.time.YearMonth.from(linkedTx.getAccrualDate());
-                    if (linkedTx.getAccrualDate().isAfter(accrualDate) && !targetYearMonths.contains(ym)) {
+                    if (ym.isAfter(currentYm) && !targetYearMonths.contains(ym)) {
                         transactionRepository.deleteByIdAndUserId(linkedTx.getId(), userId);
                     }
                 }
             } else {
                 for (Transaction linkedTx : linked) {
                     // Sincroniza apenas as transações futuras (ou da mesma data se outro id)
-                    if (!linkedTx.getId().equals(existing.getId()) && (linkedTx.getAccrualDate().isAfter(existing.getAccrualDate()) || linkedTx.getAccrualDate().isEqual(existing.getAccrualDate()))) {
+                    if (!linkedTx.getId().equals(existing.getId()) && !linkedTx.getAccrualDate().isBefore(existing.getAccrualDate())) {
                         LocalDate currentAccrual = linkedTx.getAccrualDate();
                         int maxDays = currentAccrual.lengthOfMonth();
                         LocalDate futureAccrual = currentAccrual.withDayOfMonth(Math.min(newDay, maxDays));
@@ -189,9 +227,9 @@ public class UpdateTransactionUseCase {
                             futureSettlement = linkedTx.getSettlementDate().withDayOfMonth(Math.min(sDay, maxSettlementDays));
                         }
 
-                        // Preserva a chave da recorrência nas notas
-                        String typeLabel = prefix.startsWith("RECURRING_EXPENSE:") ? "Despesa recorrente: " : "Entrada recorrente: ";
-                        String futureNotes = prefix + " - " + typeLabel + description.trim();
+                        // Preserva a chave e contador da recorrência nas notas
+                        String futureCounter = extractRecurringCounter(linkedTx.getNotes());
+                        String futureNotes = prefix + futureCounter + " | " + typeLabel + description.trim() + userNotePart;
 
                         var updatedFuture = linkedTx.withUpdates(
                                 type,
@@ -211,6 +249,24 @@ public class UpdateTransactionUseCase {
         }
 
         return saved;
+    }
+
+    private static String resolveRecurringTypeLabel(String prefix, TransactionType type) {
+        if (prefix.startsWith("RECURRING_BILL:")) {
+            return "Lançamento do custo fixo: ";
+        }
+        if (prefix.startsWith("RECURRING_EXPENSE:") || type == TransactionType.EXPENSE) {
+            return "Despesa recorrente: ";
+        }
+        return "Entrada recorrente: ";
+    }
+
+    private static String extractRecurringCounter(String notes) {
+        if (notes == null) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(\\d+/\\d+\\)").matcher(notes);
+        return m.find() ? " " + m.group() : "";
     }
 
     public static String extractRecurringPrefix(String notes) {

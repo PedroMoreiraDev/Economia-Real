@@ -28,18 +28,26 @@ public class DeleteTransactionUseCase {
         com.finance.ai.domain.financial.Transaction current = transactionRepository.findByIdAndUserId(transactionId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Transação não encontrada ou não pertence ao usuário."));
 
-        boolean hasRecurringNotes = current.getNotes() != null && 
-                (current.getNotes().contains("RECURRING_INCOME:") || current.getNotes().contains("RECURRING_EXPENSE:"));
+        boolean hasRecurringNotes = current.getNotes() != null &&
+                (current.getNotes().contains("RECURRING_INCOME:")
+                        || current.getNotes().contains("RECURRING_EXPENSE:")
+                        || current.getNotes().contains("RECURRING_BILL:"));
 
         if (deleteFutureRecurring && hasRecurringNotes) {
             String recurringPrefix = UpdateTransactionUseCase.extractRecurringPrefix(current.getNotes());
             if (recurringPrefix != null) {
                 java.util.List<com.finance.ai.domain.financial.Transaction> all = transactionRepository.findAllByUserIdAndNotesStartingWith(userId, recurringPrefix);
-                java.util.List<UUID> toDelete = all.stream()
-                        .filter(t -> !t.getAccrualDate().isBefore(current.getAccrualDate()))
-                        .map(com.finance.ai.domain.financial.Transaction::getId)
-                        .toList();
-                executeBatch(userId, toDelete);
+                java.util.Set<UUID> toDelete = new java.util.LinkedHashSet<>();
+                // Garante que a transação atual sempre seja removida, além de todas as ocorrências futuras vinculadas
+                toDelete.add(current.getId());
+                if (all != null) {
+                    for (var t : all) {
+                        if (!t.getAccrualDate().isBefore(current.getAccrualDate())) {
+                            toDelete.add(t.getId());
+                        }
+                    }
+                }
+                executeBatch(userId, new java.util.ArrayList<>(toDelete));
                 return;
             }
         }
