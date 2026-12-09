@@ -1,9 +1,7 @@
 import { 
   CreditCard, 
   CreateCardPayload, 
-  UpdateCardPayload,
   CreditCardInvoice, 
-  InvoiceTransaction,
   CreatePurchasePayload, 
   PurchaseResult, 
   PayInvoicePayload 
@@ -49,32 +47,6 @@ export async function createCreditCardApi(token: string, payload: CreateCardPayl
   return handleResponse<CreditCard>(res);
 }
 
-export async function updateCreditCardApi(token: string, cardId: string, payload: UpdateCardPayload): Promise<CreditCard> {
-  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}`, {
-    method: 'PUT',
-    headers: authHeaders(token),
-    body: JSON.stringify(payload),
-  });
-  return handleResponse<CreditCard>(res);
-}
-
-export async function deleteCreditCardApi(token: string, cardId: string): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}`, {
-    method: 'DELETE',
-    headers: authHeaders(token),
-  });
-  if (!res.ok) {
-    let errMessage = `Erro ao excluir cartão: ${res.status}`;
-    try {
-      const body = await res.json();
-      if (body.message) errMessage = body.message;
-    } catch {
-      // Ignora erro
-    }
-    throw new Error(errMessage);
-  }
-}
-
 export async function createPurchaseApi(token: string, cardId: string, payload: CreatePurchasePayload): Promise<PurchaseResult> {
   const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}/purchases`, {
     method: 'POST',
@@ -89,17 +61,6 @@ export async function fetchInvoicesApi(token: string, cardId: string): Promise<C
     headers: authHeaders(token),
   });
   return handleResponse<CreditCardInvoice[]>(res);
-}
-
-export async function fetchInvoiceTransactionsApi(
-  token: string,
-  cardId: string,
-  invoiceId: string
-): Promise<InvoiceTransaction[]> {
-  const res = await fetch(`${API_BASE_URL}/credit-cards/${cardId}/invoices/${invoiceId}/transactions`, {
-    headers: authHeaders(token),
-  });
-  return handleResponse<InvoiceTransaction[]>(res);
 }
 
 export async function payInvoiceApi(token: string, invoiceId: string, payload: PayInvoicePayload): Promise<CreditCardInvoice> {

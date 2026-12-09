@@ -14,7 +14,6 @@ import com.finance.ai.application.financial.budget.SyncSpendingLimitsTimelineUse
 import com.finance.ai.application.financial.budget.UpdateGlobalAlertThresholdUseCase;
 import com.finance.ai.application.financial.budget.dto.AiBudgetSuggestionResult;
 import com.finance.ai.application.financial.budget.dto.BudgetProgressDto;
-import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.budget.Budget;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
 import com.finance.ai.presentation.financial.budget.dto.CreateBudgetRequest;
@@ -88,15 +87,12 @@ public class BudgetController {
     @Operation(summary = "Lista os orçamentos e o progresso de gastos do mês para o usuário autenticado")
     public ResponseEntity<List<BudgetProgressDto>> listBudgets(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month,
-            @RequestParam(value = "basis", required = false) String basis) {
+            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
         LocalDate targetMonth = month != null ? month : LocalDate.now();
-        var progressList = (basis != null && !basis.isBlank())
-                ? listBudgetsUseCase.execute(user.userId(), targetMonth, AccountingBasis.fromStringOrDefault(basis, AccountingBasis.CASH))
-                : listBudgetsUseCase.execute(user.userId(), targetMonth);
+        var progressList = listBudgetsUseCase.execute(user.userId(), targetMonth);
         return ResponseEntity.ok(progressList);
     }
 

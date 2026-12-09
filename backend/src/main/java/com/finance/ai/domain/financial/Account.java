@@ -51,20 +51,6 @@ public class Account {
         );
     }
 
-    public Account updateDetails(String name, AccountType type, BigDecimal initialBalance) {
-        return new Account(
-                this.id,
-                this.userId,
-                name,
-                type,
-                initialBalance != null ? initialBalance : this.initialBalance,
-                this.currency,
-                this.active,
-                this.createdAt,
-                Instant.now()
-        );
-    }
-
     private static String validateName(String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Nome da conta não pode ser vazio.");

@@ -1,14 +1,12 @@
 import { 
   Account, 
   CreateAccountPayload, 
-  UpdateAccountPayload,
   Category, 
   CreateCategoryPayload, 
   Transaction, 
   CreateTransactionPayload, 
   UpdateTransactionPayload,
-  FinancialSummary,
-  AccountingBasis
+  FinancialSummary 
 } from '../types/financial';
 
 import { API_BASE_URL } from './apiConfig';
@@ -52,15 +50,6 @@ export async function createAccountApi(token: string, payload: CreateAccountPayl
   return handleResponse<Account>(res);
 }
 
-export async function updateAccountApi(token: string, id: string, payload: UpdateAccountPayload): Promise<Account> {
-  const res = await fetch(`${API_BASE_URL}/accounts/${id}`, {
-    method: 'PUT',
-    headers: authHeaders(token),
-    body: JSON.stringify(payload),
-  });
-  return handleResponse<Account>(res);
-}
-
 // Categorias
 export async function fetchCategoriesApi(token: string): Promise<Category[]> {
   const res = await fetch(`${API_BASE_URL}/categories`, {
@@ -79,17 +68,11 @@ export async function createCategoryApi(token: string, payload: CreateCategoryPa
 }
 
 // Transações
-export async function fetchTransactionsApi(
-  token: string,
-  startDate?: string,
-  endDate?: string,
-  basis?: AccountingBasis
-): Promise<Transaction[]> {
+export async function fetchTransactionsApi(token: string, startDate?: string, endDate?: string): Promise<Transaction[]> {
   let url = `${API_BASE_URL}/transactions`;
   const params = new URLSearchParams();
   if (startDate) params.append('startDate', startDate);
   if (endDate) params.append('endDate', endDate);
-  if (basis) params.append('basis', basis);
   if (params.toString()) url += `?${params.toString()}`;
 
   const res = await fetch(url, {
@@ -141,17 +124,11 @@ export async function deleteTransactionApi(
 }
 
 // Resumo Financeiro
-export async function fetchSummaryApi(
-  token: string,
-  startDate?: string,
-  endDate?: string,
-  basis?: AccountingBasis
-): Promise<FinancialSummary> {
+export async function fetchSummaryApi(token: string, startDate?: string, endDate?: string): Promise<FinancialSummary> {
   let url = `${API_BASE_URL}/transactions/summary`;
   const params = new URLSearchParams();
   if (startDate) params.append('startDate', startDate);
   if (endDate) params.append('endDate', endDate);
-  if (basis) params.append('basis', basis);
   if (params.toString()) url += `?${params.toString()}`;
 
   const res = await fetch(url, {

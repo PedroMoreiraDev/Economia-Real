@@ -2,7 +2,6 @@ package com.finance.ai.presentation.financial.analytics;
 
 import com.finance.ai.application.financial.analytics.GetAnalyticsOverviewUseCase;
 import com.finance.ai.application.financial.analytics.dto.AnalyticsOverviewDto;
-import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -34,15 +33,12 @@ public class AnalyticsController {
     @Operation(summary = "Retorna visão analítica completa: histórico de 6 meses, gráfico de categorias e ritmo de queima")
     public ResponseEntity<AnalyticsOverviewDto> getOverview(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month,
-            @RequestParam(value = "basis", required = false) String basis) {
+            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
         LocalDate targetMonth = month != null ? month : LocalDate.now();
-        var overview = (basis != null && !basis.isBlank())
-                ? analyticsOverviewUseCase.execute(user.userId(), targetMonth, AccountingBasis.fromStringOrDefault(basis, AccountingBasis.CASH))
-                : analyticsOverviewUseCase.execute(user.userId(), targetMonth);
+        var overview = analyticsOverviewUseCase.execute(user.userId(), targetMonth);
         return ResponseEntity.ok(overview);
     }
 }

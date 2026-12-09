@@ -1,7 +1,6 @@
 package com.finance.ai.presentation.financial.card;
 
 import com.finance.ai.application.financial.card.*;
-import com.finance.ai.domain.financial.Transaction;
 import com.finance.ai.domain.financial.card.CreditCard;
 import com.finance.ai.domain.financial.card.CreditCardInvoice;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
@@ -14,14 +13,12 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -37,57 +34,34 @@ public class CreditCardController {
     private final CreateCreditCardPurchaseUseCase createPurchaseUseCase;
     private final ListInvoicesUseCase listInvoicesUseCase;
     private final PayInvoiceUseCase payInvoiceUseCase;
-    private final UpdateCreditCardUseCase updateCreditCardUseCase;
-    private final DeleteCreditCardUseCase deleteCreditCardUseCase;
 
     public CreditCardController(CreateCreditCardUseCase createCreditCardUseCase,
                                 ListCreditCardsUseCase listCreditCardsUseCase,
                                 CreateCreditCardPurchaseUseCase createPurchaseUseCase,
                                 ListInvoicesUseCase listInvoicesUseCase,
                                 PayInvoiceUseCase payInvoiceUseCase) {
-        this(createCreditCardUseCase, listCreditCardsUseCase, createPurchaseUseCase,
-                listInvoicesUseCase, payInvoiceUseCase, null, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public CreditCardController(CreateCreditCardUseCase createCreditCardUseCase,
-                                ListCreditCardsUseCase listCreditCardsUseCase,
-                                CreateCreditCardPurchaseUseCase createPurchaseUseCase,
-                                ListInvoicesUseCase listInvoicesUseCase,
-                                PayInvoiceUseCase payInvoiceUseCase,
-                                @org.springframework.beans.factory.annotation.Autowired(required = false) UpdateCreditCardUseCase updateCreditCardUseCase,
-                                @org.springframework.beans.factory.annotation.Autowired(required = false) DeleteCreditCardUseCase deleteCreditCardUseCase) {
         this.createCreditCardUseCase = createCreditCardUseCase;
         this.listCreditCardsUseCase = listCreditCardsUseCase;
         this.createPurchaseUseCase = createPurchaseUseCase;
         this.listInvoicesUseCase = listInvoicesUseCase;
         this.payInvoiceUseCase = payInvoiceUseCase;
-        this.updateCreditCardUseCase = updateCreditCardUseCase;
-        this.deleteCreditCardUseCase = deleteCreditCardUseCase;
     }
 
     @PostMapping
-    @Operation(summary = "Cadastra um novo cartão de crédito para o usuário (com saldo opcional já acumulado na fatura aberta)")
+    @Operation(summary = "Cadastra um novo cartão de crédito para o usuário")
     public ResponseEntity<CreditCardResponse> create(
             @AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody CreateCardRequest request) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var card = (request.initialOpenInvoiceAmount() != null && request.initialOpenInvoiceAmount().compareTo(BigDecimal.ZERO) > 0)
-                ? createCreditCardUseCase.execute(
-                        user.userId(),
-                        request.name(),
-                        request.creditLimit(),
-                        request.closingDay(),
-                        request.dueDay(),
-                        request.initialOpenInvoiceAmount())
-                : createCreditCardUseCase.execute(
-                        user.userId(),
-                        request.name(),
-                        request.creditLimit(),
-                        request.closingDay(),
-                        request.dueDay());
+        var card = createCreditCardUseCase.execute(
+                user.userId(),
+                request.name(),
+                request.creditLimit(),
+                request.closingDay(),
+                request.dueDay()
+        );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(card));
     }
@@ -100,41 +74,6 @@ public class CreditCardController {
         var cards = listCreditCardsUseCase.execute(user.userId());
         var response = cards.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(response);
-    }
-
-    @PutMapping("/{id}")
-    @Operation(summary = "Atualiza nome, limite, dia de fechamento e vencimento de um cartão do usuário")
-    public ResponseEntity<CreditCardResponse> update(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable UUID id,
-            @Valid @RequestBody UpdateCardRequest request) {
-
-        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        if (updateCreditCardUseCase == null) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-
-        var updated = updateCreditCardUseCase.execute(
-                user.userId(),
-                id,
-                request.name(),
-                request.creditLimit(),
-                request.closingDay(),
-                request.dueDay()
-        );
-
-        return ResponseEntity.ok(toResponse(updated));
-    }
-
-    @DeleteMapping("/{id}")
-    @Operation(summary = "Exclui um cartão de crédito do usuário (preservando o histórico de lançamentos no extrato)")
-    public ResponseEntity<Void> delete(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable UUID id) {
-
-        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        if (deleteCreditCardUseCase == null) return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-
-        deleteCreditCardUseCase.execute(user.userId(), id);
-        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/purchases")
@@ -161,29 +100,15 @@ public class CreditCardController {
     }
 
     @GetMapping("/{id}/invoices")
-    @Operation(summary = "Lista as faturas geradas de um cartão com total consolidado e valor restante")
+    @Operation(summary = "Lista as faturas geradas de um cartão do usuário")
     public ResponseEntity<List<InvoiceResponse>> listInvoices(
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID id) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var summaries = listInvoicesUseCase.executeDetailed(user.userId(), id);
-        var response = summaries.stream().map(this::toInvoiceResponse).toList();
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/{id}/invoices/{invoiceId}/transactions")
-    @Operation(summary = "Lista os lançamentos individuais pertencentes a uma fatura específica")
-    public ResponseEntity<List<InvoiceTransactionResponse>> listInvoiceTransactions(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable UUID id,
-            @PathVariable UUID invoiceId) {
-
-        if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-
-        var transactions = listInvoicesUseCase.listInvoiceTransactions(user.userId(), id, invoiceId);
-        var response = transactions.stream().map(this::toInvoiceTransactionResponse).toList();
+        var invoices = listInvoicesUseCase.execute(user.userId(), id);
+        var response = invoices.stream().map(this::toInvoiceResponse).toList();
         return ResponseEntity.ok(response);
     }
 
@@ -219,25 +144,7 @@ public class CreditCardController {
         );
     }
 
-    private InvoiceResponse toInvoiceResponse(ListInvoicesUseCase.InvoiceSummary s) {
-        var i = s.invoice();
-        return new InvoiceResponse(
-                i.getId().toString(),
-                i.getCreditCardId().toString(),
-                i.getReferenceMonth().toString(),
-                i.getClosingDate().toString(),
-                i.getDueDate().toString(),
-                i.getStatus().name(),
-                s.totalAmount(),
-                i.getPaidAmount(),
-                s.remainingAmount(),
-                s.transactionCount(),
-                i.getPaidAt() != null ? i.getPaidAt().toString() : null
-        );
-    }
-
     private InvoiceResponse toInvoiceResponse(CreditCardInvoice i) {
-        BigDecimal paid = i.getPaidAmount() != null ? i.getPaidAmount().setScale(2, RoundingMode.HALF_EVEN) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
         return new InvoiceResponse(
                 i.getId().toString(),
                 i.getCreditCardId().toString(),
@@ -245,43 +152,14 @@ public class CreditCardController {
                 i.getClosingDate().toString(),
                 i.getDueDate().toString(),
                 i.getStatus().name(),
-                paid,
-                paid,
-                BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN),
-                0,
+                i.getPaidAmount(),
                 i.getPaidAt() != null ? i.getPaidAt().toString() : null
-        );
-    }
-
-    private InvoiceTransactionResponse toInvoiceTransactionResponse(Transaction t) {
-        return new InvoiceTransactionResponse(
-                t.getId().toString(),
-                t.getDescription(),
-                t.getAmount(),
-                t.getAccrualDate().toString(),
-                t.getSettlementDate() != null ? t.getSettlementDate().toString() : null,
-                t.getCategoryId() != null ? t.getCategoryId().toString() : null,
-                t.getInstallmentNumber(),
-                t.getTotalInstallments(),
-                t.getNotes()
         );
     }
 
     public record CreateCardRequest(
             @NotBlank String name,
             @NotNull @Positive BigDecimal creditLimit,
-            @NotNull @Min(1) @Max(31) Integer closingDay,
-            @NotNull @Min(1) @Max(31) Integer dueDay,
-            @PositiveOrZero BigDecimal initialOpenInvoiceAmount
-    ) {
-        public CreateCardRequest(String name, BigDecimal creditLimit, Integer closingDay, Integer dueDay) {
-            this(name, creditLimit, closingDay, dueDay, null);
-        }
-    }
-
-    public record UpdateCardRequest(
-            @NotBlank String name,
-            @NotNull @PositiveOrZero BigDecimal creditLimit,
             @NotNull @Min(1) @Max(31) Integer closingDay,
             @NotNull @Min(1) @Max(31) Integer dueDay
     ) {}
@@ -318,22 +196,7 @@ public class CreditCardController {
             String closingDate,
             String dueDate,
             String status,
-            BigDecimal totalAmount,
             BigDecimal paidAmount,
-            BigDecimal remainingAmount,
-            int transactionCount,
             String paidAt
-    ) {}
-
-    public record InvoiceTransactionResponse(
-            String id,
-            String description,
-            BigDecimal amount,
-            String accrualDate,
-            String settlementDate,
-            String categoryId,
-            Integer installmentNumber,
-            Integer totalInstallments,
-            String notes
     ) {}
 }

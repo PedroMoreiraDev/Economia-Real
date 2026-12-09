@@ -5,7 +5,6 @@ import com.finance.ai.domain.financial.TransactionRepository;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,38 +42,6 @@ class TransactionRepositoryAdapter implements TransactionRepository {
     @Override
     public org.springframework.data.domain.Page<Transaction> findAllByUserIdAndPeriod(UUID userId, LocalDate startDate, LocalDate endDate, org.springframework.data.domain.Pageable pageable) {
         return jpa.findAllByUserIdAndPeriod(userId, startDate, endDate, pageable).map(this::toDomain);
-    }
-
-    @Override
-    public List<Transaction> findAllByUserIdAndSettlementPeriod(UUID userId, LocalDate startDate, LocalDate endDate) {
-        return jpa.findAllByUserIdAndSettlementPeriod(userId, startDate, endDate)
-                .stream()
-                .map(this::toDomain)
-                .toList();
-    }
-
-    @Override
-    public org.springframework.data.domain.Page<Transaction> findAllByUserIdAndSettlementPeriod(UUID userId, LocalDate startDate, LocalDate endDate, org.springframework.data.domain.Pageable pageable) {
-        return jpa.findAllByUserIdAndSettlementPeriod(userId, startDate, endDate, pageable).map(this::toDomain);
-    }
-
-    @Override
-    public List<Transaction> findAllByUserIdAndInvoiceId(UUID userId, UUID invoiceId) {
-        return jpa.findAllByUserIdAndInvoiceId(userId, invoiceId)
-                .stream()
-                .map(this::toDomain)
-                .toList();
-    }
-
-    @Override
-    public List<Transaction> findAllByUserIdAndInvoiceIdIn(UUID userId, Collection<UUID> invoiceIds) {
-        if (invoiceIds == null || invoiceIds.isEmpty()) {
-            return List.of();
-        }
-        return jpa.findAllByUserIdAndInvoiceIdIn(userId, invoiceIds)
-                .stream()
-                .map(this::toDomain)
-                .toList();
     }
 
     @Override
@@ -118,13 +85,9 @@ class TransactionRepositoryAdapter implements TransactionRepository {
                 e.getDescription(),
                 e.getAccountId(),
                 e.getDestinationAccountId(),
-                e.getInvoiceId(),
                 e.getCategoryId(),
                 e.getStatus(),
                 e.getOrigin(),
-                e.getInstallmentNumber(),
-                e.getTotalInstallments(),
-                e.getParentTransactionId(),
                 e.getNotes(),
                 e.getCreatedAt(),
                 e.getUpdatedAt()
@@ -142,13 +105,9 @@ class TransactionRepositoryAdapter implements TransactionRepository {
                 t.getDescription(),
                 t.getAccountId(),
                 t.getDestinationAccountId(),
-                t.getInvoiceId(),
                 t.getCategoryId(),
                 t.getStatus(),
                 t.getOrigin(),
-                t.getInstallmentNumber(),
-                t.getTotalInstallments(),
-                t.getParentTransactionId(),
                 t.getNotes(),
                 t.getCreatedAt(),
                 t.getUpdatedAt()

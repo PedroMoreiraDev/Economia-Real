@@ -37,11 +37,6 @@ class CreditCardRepositoryAdapter implements CreditCardRepository {
         return toDomain(saved);
     }
 
-    @Override
-    public void deleteByIdAndUserId(UUID id, UUID userId) {
-        jpa.deleteByIdAndUserId(id, userId);
-    }
-
     private CreditCard toDomain(CreditCardJpaEntity e) {
         return new CreditCard(
                 e.getId(),

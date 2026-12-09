@@ -162,7 +162,7 @@ export const GoalTransactionModal: React.FC<GoalTransactionModalProps> = ({
               <option value="">Não movimentar saldo de conta bancária</option>
               {accounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
-                  {acc.name} (Saldo: R$ {(acc.currentBalance ?? acc.initialBalance).toFixed(2)})
+                  {acc.name} (Saldo: R$ {acc.initialBalance.toFixed(2)})
                 </option>
               ))}
             </select>

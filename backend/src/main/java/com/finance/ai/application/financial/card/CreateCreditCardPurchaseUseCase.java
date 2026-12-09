@@ -7,7 +7,6 @@ import com.finance.ai.domain.financial.card.CreditCardInvoice;
 import com.finance.ai.domain.financial.card.CreditCardInvoiceRepository;
 import com.finance.ai.domain.financial.card.CreditCardRepository;
 import com.finance.ai.domain.financial.card.InstallmentSplitter;
-import com.finance.ai.domain.financial.card.InvoiceCycleCalculator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,48 +60,44 @@ public class CreateCreditCardPurchaseUseCase {
         }
 
         var installmentAmounts = InstallmentSplitter.split(totalAmount, installmentsCount);
-        LocalDate firstInvoiceMonth = InvoiceCycleCalculator.resolveInvoiceMonth(purchaseDate, card.getClosingDay());
+
+        // Determinação do mês da primeira fatura
+        LocalDate firstInvoiceMonth;
+        if (purchaseDate.getDayOfMonth() <= card.getClosingDay()) {
+            firstInvoiceMonth = purchaseDate.withDayOfMonth(1);
+        } else {
+            firstInvoiceMonth = purchaseDate.plusMonths(1).withDayOfMonth(1);
+        }
 
         List<CreditCardPurchaseResult.InstallmentInfo> installmentInfos = new ArrayList<>();
-        UUID parentTransactionId = null;
+        UUID parentPurchaseId = UUID.randomUUID();
 
         for (int i = 0; i < installmentsCount; i++) {
             int installmentNumber = i + 1;
             BigDecimal amount = installmentAmounts.get(i);
             LocalDate invoiceMonth = firstInvoiceMonth.plusMonths(i);
 
+            // Obtém ou cria a fatura para o mês
             var invoice = getOrCreateInvoice(card.getId(), card.getClosingDay(), card.getDueDay(), invoiceMonth);
 
             String desc = installmentsCount > 1
                     ? String.format("%s (%d/%d)", description.trim(), installmentNumber, installmentsCount)
                     : description.trim();
 
-            // Competência: primeira parcela na data da compra; demais parcelas nos meses subsequentes
-            LocalDate accrualDate = i == 0 ? purchaseDate : purchaseDate.plusMonths(i);
-
             var transaction = Transaction.create(
                     userId,
                     TransactionType.EXPENSE,
                     amount,
-                    accrualDate,
+                    purchaseDate,
                     invoice.getDueDate(),
                     desc,
                     null, // Compras no cartão não debitam conta corrente imediatamente
                     null,
                     categoryId,
                     notes
-            ).withInvoice(
-                    invoice.getId(),
-                    installmentsCount > 1 ? installmentNumber : null,
-                    installmentsCount > 1 ? installmentsCount : null,
-                    parentTransactionId
             );
 
-            var saved = transactionRepository.save(transaction);
-            if (i == 0 && installmentsCount > 1) {
-                parentTransactionId = saved != null ? saved.getId() : transaction.getId();
-            }
-
+            transactionRepository.save(transaction);
             installmentInfos.add(new CreditCardPurchaseResult.InstallmentInfo(
                     installmentNumber,
                     amount,
@@ -111,9 +106,8 @@ public class CreateCreditCardPurchaseUseCase {
             ));
         }
 
-        UUID resultPurchaseId = parentTransactionId != null ? parentTransactionId : UUID.randomUUID();
         return new CreditCardPurchaseResult(
-                resultPurchaseId,
+                parentPurchaseId,
                 description,
                 totalAmount,
                 installmentsCount,
@@ -124,8 +118,21 @@ public class CreateCreditCardPurchaseUseCase {
     private CreditCardInvoice getOrCreateInvoice(UUID cardId, int closingDay, int dueDay, LocalDate invoiceMonth) {
         return invoiceRepository.findByCreditCardIdAndReferenceMonth(cardId, invoiceMonth)
                 .orElseGet(() -> {
-                    LocalDate closingDate = InvoiceCycleCalculator.resolveClosingDate(invoiceMonth, closingDay);
-                    LocalDate dueDate = InvoiceCycleCalculator.resolveDueDate(invoiceMonth, closingDay, dueDay);
+                    int lastDayOfMonth = invoiceMonth.lengthOfMonth();
+                    int effectiveClosing = Math.min(closingDay, lastDayOfMonth);
+                    LocalDate closingDate = invoiceMonth.withDayOfMonth(effectiveClosing);
+
+                    // Se dueDay < closingDay, o vencimento é no mês seguinte
+                    LocalDate dueDate;
+                    if (dueDay < closingDay) {
+                        LocalDate nextMonth = invoiceMonth.plusMonths(1);
+                        int effectiveDue = Math.min(dueDay, nextMonth.lengthOfMonth());
+                        dueDate = nextMonth.withDayOfMonth(effectiveDue);
+                    } else {
+                        int effectiveDue = Math.min(dueDay, lastDayOfMonth);
+                        dueDate = invoiceMonth.withDayOfMonth(effectiveDue);
+                    }
+
                     var newInvoice = CreditCardInvoice.create(cardId, invoiceMonth, closingDate, dueDate);
                     return invoiceRepository.save(newInvoice);
                 });

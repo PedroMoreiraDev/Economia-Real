@@ -1,7 +1,6 @@
 package com.finance.ai.application.financial.analytics;
 
 import com.finance.ai.application.financial.analytics.dto.AnalyticsOverviewDto;
-import com.finance.ai.domain.financial.AccountingBasis;
 import com.finance.ai.domain.financial.Category;
 import com.finance.ai.domain.financial.CategoryRepository;
 import com.finance.ai.domain.financial.Transaction;
@@ -36,11 +35,6 @@ public class GetAnalyticsOverviewUseCase {
     }
 
     public AnalyticsOverviewDto execute(UUID userId, LocalDate targetMonth) {
-        return execute(userId, targetMonth, AccountingBasis.ACCRUAL);
-    }
-
-    public AnalyticsOverviewDto execute(UUID userId, LocalDate targetMonth, AccountingBasis basis) {
-        AccountingBasis effectiveBasis = basis != null ? basis : AccountingBasis.ACCRUAL;
         LocalDate currentMonth = (targetMonth != null ? targetMonth : LocalDate.now()).withDayOfMonth(1);
         LocalDate today = LocalDate.now();
         boolean isCurrentMonth = currentMonth.getYear() == today.getYear() && currentMonth.getMonthValue() == today.getMonthValue();
@@ -52,17 +46,13 @@ public class GetAnalyticsOverviewUseCase {
             LocalDate start = m.withDayOfMonth(1);
             LocalDate end = m.withDayOfMonth(m.lengthOfMonth());
 
-            List<Transaction> txs = (effectiveBasis == AccountingBasis.CASH)
-                    ? transactionRepository.findAllByUserIdAndPeriod(userId, start, end, AccountingBasis.CASH)
-                    : transactionRepository.findAllByUserIdAndPeriod(userId, start, end);
+            List<Transaction> txs = transactionRepository.findAllByUserIdAndPeriod(userId, start, end);
 
             BigDecimal inc = BigDecimal.ZERO;
             BigDecimal exp = BigDecimal.ZERO;
 
             for (Transaction tx : txs) {
-                if (tx.isCardInvoiceCredit()) {
-                    exp = exp.subtract(tx.getAmount());
-                } else if (tx.getType() == TransactionType.INCOME) {
+                if (tx.getType() == TransactionType.INCOME) {
                     inc = inc.add(tx.getAmount());
                 } else if (tx.getType() == TransactionType.EXPENSE) {
                     // Sem dupla contagem: despesas primárias
@@ -71,7 +61,7 @@ public class GetAnalyticsOverviewUseCase {
             }
 
             inc = inc.setScale(2, RoundingMode.HALF_EVEN);
-            exp = exp.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN);
+            exp = exp.setScale(2, RoundingMode.HALF_EVEN);
             BigDecimal net = inc.subtract(exp).setScale(2, RoundingMode.HALF_EVEN);
 
             String monthName = m.getMonth().getDisplayName(TextStyle.SHORT, PT_BR);
@@ -89,9 +79,7 @@ public class GetAnalyticsOverviewUseCase {
         // 2. Distribuição por Categoria no Mês Atual
         LocalDate monthStart = currentMonth;
         LocalDate monthEnd = currentMonth.withDayOfMonth(currentMonth.lengthOfMonth());
-        List<Transaction> targetMonthTxs = (effectiveBasis == AccountingBasis.CASH)
-                ? transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd, AccountingBasis.CASH)
-                : transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd);
+        List<Transaction> targetMonthTxs = transactionRepository.findAllByUserIdAndPeriod(userId, monthStart, monthEnd);
 
         Map<UUID, Category> categoryMap = categoryRepository.findAllByUserIdOrSystemDefault(userId).stream()
                 .collect(Collectors.toMap(Category::getId, c -> c, (a, b) -> a));
@@ -106,16 +94,9 @@ public class GetAnalyticsOverviewUseCase {
                 if (tx.getCategoryId() != null) {
                     expenseByCat.merge(tx.getCategoryId(), val, BigDecimal::add);
                 }
-            } else if (tx.isCardInvoiceCredit()) {
-                BigDecimal val = tx.getAmount();
-                totalExpenses = totalExpenses.subtract(val);
-                if (tx.getCategoryId() != null) {
-                    expenseByCat.merge(tx.getCategoryId(), val.negate(), BigDecimal::add);
-                }
             }
         }
-        expenseByCat.entrySet().removeIf(e -> e.getValue().compareTo(BigDecimal.ZERO) <= 0);
-        totalExpenses = totalExpenses.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_EVEN);
+        totalExpenses = totalExpenses.setScale(2, RoundingMode.HALF_EVEN);
 
         List<AnalyticsOverviewDto.CategoryDistributionDto> categoryDistribution = new ArrayList<>();
         for (Map.Entry<UUID, BigDecimal> entry : expenseByCat.entrySet()) {

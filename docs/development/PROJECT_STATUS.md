@@ -185,14 +185,6 @@ Este documento registra o estado real, factual e auditável do desenvolvimento d
   - Scripts `iniciar-producao.bat` e `iniciar-producao.sh` para subida instantânea de toda a stack com um único comando.
 
 ### 2.12. Melhorias Contínuas de UX e Saúde Financeira Mensal
-- [x] **Motor Profissional de Faturas, Visão Dual (Caixa vs. Competência) e Saldo Livre Real (2026-12-01 — ADR-011):**
-  - Migração Flyway `V11__add_settlement_date_index_and_card_import.sql` (índice `idx_trans_user_settlement_date` e suporte a `import_batches.credit_card_id`).
-  - Mapeamento completo de `invoiceId`, `installmentNumber`, `totalInstallments` e `parentTransactionId` em `Transaction` e `TransactionJpaEntity`, com `InvoiceCycleCalculator` centralizado no domínio.
-  - Onboarding de cartão com `initialOpenInvoiceAmount` opcional (`CreateCreditCardUseCase` + preview dinâmico de ciclo no `CreditCardModal.tsx`).
-  - Cálculo determinístico em `GetFinancialSummaryUseCase` de `totalAccountBalance`, `openInvoicesTotal` e `availableBalance` (**Saldo Livre Real**), exibidos na faixa patrimonial do `KpiSummaryCards.tsx`.
-  - Toggle dual **Por Fatura (Caixa)** ↔ **Por Compra (Competência)** integrado no `MonthSelector.tsx` e propagado para `/transactions`, `/transactions/summary`, `/analytics/overview` e `/budgets` via `?basis=CASH|ACCRUAL`.
-  - Importador inteligente (`ImportBankStatementUseCase` + `ImportModal.tsx`) com destino Conta Bancária vs. Cartão de Crédito, mês de fatura opcional e correção prioritária na detecção de `INVOICE_PAYMENT` para eliminar dupla contagem.
-  - Nova aba dedicada **Cartões & Faturas** (`CreditCardsSection.tsx`) com barra de limite, faturas por ciclo, expansão de itens da fatura (`GET /api/v1/credit-cards/{id}/invoices/{invoiceId}/transactions`) e liquidação em 1 clique (`PayInvoiceModal.tsx`).
 - [x] **Seletor Global de Mês & Navegação Temporal no Dashboard:**
   - Seletor de período em destaque (`< Mês Anterior`, seletor direto de mês/ano via calendário, `Próximo Mês >`, e atalho rápido `Mês Atual`).
   - Sincronização contábil dos 4 KPIs superiores (Entradas, Despesas, Disponível no Mês/Economia, Saldo Total) com parâmetros `startDate` e `endDate` do mês selecionado.
