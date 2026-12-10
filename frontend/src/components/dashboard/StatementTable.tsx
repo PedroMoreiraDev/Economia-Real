@@ -641,9 +641,9 @@ export const StatementTable: React.FC<StatementTableProps> = ({
               })}
             </div>
 
-            {/* 4.2 Visualização em Tabela Completa para Desktop e Telas Grandes (>= md) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            {/* 4.2 Visualização em Tabela Completa para Desktop e Telas Grandes (>= md) sem rolagem horizontal */}
+            <div className="hidden md:block">
+              <table className="w-full table-fixed text-left text-xs">
                 <thead>
                   <tr className="border-b-2 border-slate-100 text-slate-400 font-extrabold uppercase text-[10px] tracking-wider">
                     <th className="py-2.5 px-1.5 w-8 text-center">
@@ -655,13 +655,11 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                         title={selectedTxIds.size === displayedTransactions.length ? 'Desmarcar todos' : 'Selecionar todos'}
                       />
                     </th>
-                    <th className="py-2.5 px-1.5 w-[114px]">Data</th>
+                    <th className="py-2.5 px-1.5 w-[108px]">Data</th>
                     <th className="py-2.5 px-2">Descrição</th>
-                    <th className="py-2.5 px-1.5">Categoria</th>
-                    <th className="py-2.5 px-1.5 text-center">Origem</th>
-                    <th className="py-2.5 px-1.5 text-center">Tipo</th>
-                    <th className="py-2.5 px-1.5 text-right">Valor</th>
-                    <th className="py-2.5 px-1 w-14 text-center">Ações</th>
+                    <th className="py-2.5 px-1.5 w-[148px]">Categoria</th>
+                    <th className="py-2.5 px-1.5 w-[118px] text-right">Valor</th>
+                    <th className="py-2.5 px-1 w-[56px] text-center">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-bold">
@@ -696,8 +694,8 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                           />
                         </td>
                         <td className="py-2 px-2 text-slate-800 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-extrabold text-xs truncate max-w-[130px] sm:max-w-[160px] lg:max-w-[180px]" title={tx.description}>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-extrabold text-xs truncate" title={tx.description}>
                               {tx.description}
                             </span>
                             {(() => {
@@ -738,15 +736,46 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                               );
                             })()}
                           </div>
-                          {(() => {
-                            const displayNotes = cleanTransactionNotes(tx.notes, tx.description);
-                            if (!displayNotes) return null;
-                            return (
-                              <span className="text-[10px] text-slate-400 font-normal truncate block max-w-[130px] sm:max-w-[160px] lg:max-w-[180px]" title={displayNotes}>
-                                {displayNotes}
+                          <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                            {tx.origin === 'AI_TEXT' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-[#102D25] bg-[#F7EFE0] border border-[#D4A94F]/50 px-1.5 py-0.2 rounded-md shrink-0">
+                                <Sparkles className="w-2.5 h-2.5 text-[#D4A94F]" /> IA
                               </span>
-                            );
-                          })()}
+                            ) : tx.origin === 'AI_AUDIO' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-[#102D25] bg-[#F7EFE0] border border-[#D4A94F]/50 px-1.5 py-0.2 rounded-md shrink-0">
+                                <Mic className="w-2.5 h-2.5 text-[#D4A94F]" /> Voz
+                              </span>
+                            ) : tx.origin === 'CSV_IMPORT' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-[#1C4939] bg-[#E6EFEA] border border-[#1C4939]/25 px-1.5 py-0.2 rounded-md shrink-0">
+                                <FileSpreadsheet className="w-2.5 h-2.5 stroke-[2.5]" /> CSV
+                              </span>
+                            ) : tx.origin === 'OFX_IMPORT' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-[#1C4939] bg-[#E8E4D9] border border-[#C8C1B0] px-1.5 py-0.2 rounded-md shrink-0">
+                                <FileText className="w-2.5 h-2.5 stroke-[2.5]" /> OFX
+                              </span>
+                            ) : null}
+
+                            {tx.type === 'TRANSFER' && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-[#E8E4D9] text-[#1C4939] border border-[#C8C1B0] text-[9px] font-extrabold shrink-0">
+                                <ArrowLeftRight className="h-2.5 w-2.5 stroke-[2.5]" /> Transf.
+                              </span>
+                            )}
+                            {tx.type === 'INVOICE_PAYMENT' && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-extrabold shrink-0">
+                                <DollarSign className="h-2.5 w-2.5 stroke-[2.5]" /> Fatura
+                              </span>
+                            )}
+
+                            {(() => {
+                              const displayNotes = cleanTransactionNotes(tx.notes, tx.description);
+                              if (!displayNotes) return null;
+                              return (
+                                <span className="text-[10px] text-slate-400 font-normal truncate min-w-0" title={displayNotes}>
+                                  {displayNotes}
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </td>
                         <td className="py-2 px-1.5 whitespace-nowrap">
                           <InlineCategorySelect
@@ -756,51 +785,6 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                             onSelectCategory={(newCatId) => onInlineUpdateCategory(tx, newCatId)}
                             onOpenCreateCategory={() => onOpenCreateCategory(tx)}
                           />
-                        </td>
-                        <td className="py-2 px-1.5 text-center whitespace-nowrap">
-                          {tx.origin === 'AI_TEXT' ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-purple-700 bg-purple-100 border border-purple-200 px-2 py-0.5 rounded-full">
-                              <Sparkles className="w-2.5 h-2.5" /> IA Texto
-                            </span>
-                          ) : tx.origin === 'AI_AUDIO' ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-indigo-700 bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full">
-                              <Mic className="w-2.5 h-2.5" /> IA Voz
-                            </span>
-                          ) : tx.origin === 'CSV_IMPORT' ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                              <FileSpreadsheet className="w-2.5 h-2.5 stroke-[2.5]" /> Fatura CSV
-                            </span>
-                          ) : tx.origin === 'OFX_IMPORT' ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                              <FileText className="w-2.5 h-2.5 stroke-[2.5]" /> Extrato OFX
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-500 font-bold bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                              Manual
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 px-1.5 text-center whitespace-nowrap">
-                          {tx.type === 'INCOME' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black">
-                              <ArrowUpRight className="h-3 w-3 stroke-[3]" /> Receita
-                            </span>
-                          )}
-                          {tx.type === 'EXPENSE' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black">
-                              <ArrowDownLeft className="h-3 w-3 stroke-[3]" /> Despesa
-                            </span>
-                          )}
-                          {tx.type === 'TRANSFER' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8E4D9] dark:bg-[#16382E] text-[#1C4939] dark:text-[#E8E4D9] border border-[#C8C1B0] dark:border-[#214E3E] text-[10px] font-black">
-                              <ArrowLeftRight className="h-3 w-3 stroke-[3]" /> Transf.
-                            </span>
-                          )}
-                          {tx.type === 'INVOICE_PAYMENT' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black">
-                              <DollarSign className="h-3 w-3 stroke-[3]" /> Fatura
-                            </span>
-                          )}
                         </td>
                         <td className="py-2 px-1.5 text-right whitespace-nowrap">
                           {privacyMode ? (
@@ -816,7 +800,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                                 initialValue={tx.amount}
                                 disabled={inlineUpdatingTxId === tx.id}
                                 onSave={(val) => onInlineUpdateAmount(tx, val)}
-                                className={`w-20 text-right font-black text-xs font-numeric bg-slate-50/80 hover:bg-blue-50/60 focus:bg-white px-1.5 py-0.5 rounded-lg border border-slate-200/90 hover:border-blue-300 focus:border-[#1C4939] focus:ring-1 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer shadow-2xs disabled:opacity-50 ${
+                                className={`w-[72px] text-right font-black text-xs font-numeric bg-slate-50/80 hover:bg-blue-50/60 focus:bg-white px-1.5 py-0.5 rounded-lg border border-slate-200/90 hover:border-blue-300 focus:border-[#1C4939] focus:ring-1 focus:ring-blue-100 focus:outline-none transition-all cursor-pointer shadow-2xs disabled:opacity-50 ${
                                   tx.type === 'INCOME' ? 'text-[#10B981]' : 'text-slate-900'
                                 }`}
                                 title="Clique para alterar o valor (Enter para salvar)"
