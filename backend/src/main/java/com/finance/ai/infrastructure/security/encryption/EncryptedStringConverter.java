@@ -16,6 +16,10 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
         if (attribute == null) {
             return null;
         }
+        // Impede sobrescrita destrutiva no banco caso um campo não tenha podido ser decifrado na leitura
+        if (EncryptionService.PROTECTED_PLACEHOLDER.equals(attribute)) {
+            throw new IllegalStateException("Não é permitido persistir marcador de dado protegido sobre dado criptografado.");
+        }
         return EncryptionService.getInstance().encrypt(attribute);
     }
 

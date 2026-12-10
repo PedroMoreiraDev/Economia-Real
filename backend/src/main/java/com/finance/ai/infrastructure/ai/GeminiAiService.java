@@ -72,7 +72,8 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
     @Override
     public ExtractedTransaction extractFromText(String naturalText, List<String> availableCategories) {
         String sanitizedText = piiSanitizer.sanitize(naturalText);
-        String cacheKey = (sanitizedText != null ? sanitizedText.toLowerCase().trim() : "") + "|" +
+        String cacheKey = LocalDate.now() + "|" +
+                (sanitizedText != null ? sanitizedText.toLowerCase().trim() : "") + "|" +
                 String.join(",", availableCategories != null ? availableCategories : List.of());
 
         ExtractedTransaction cached = extractionCache.get(cacheKey);
@@ -125,10 +126,10 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
             if (ex.getStatusCode().value() == 503) {
                 throw new IllegalStateException("Os servidores da IA Gemini estão temporariamente sobrecarregados. Por favor, tente novamente em alguns segundos.");
             }
-            throw new IllegalStateException("Erro ao processar áudio na API Gemini (" + ex.getStatusCode() + "): " + responseErr);
+            throw new IllegalStateException("Não foi possível processar o áudio no serviço de IA no momento (HTTP " + ex.getStatusCode().value() + "). Tente novamente em instantes.");
         } catch (Exception ex) {
             log.warn("Falha na transcrição de áudio via API Gemini ({}).", ex.getMessage());
-            throw new RuntimeException("Não foi possível transcrever o áudio: " + ex.getMessage(), ex);
+            throw new RuntimeException("Não foi possível transcrever o áudio no momento.", ex);
         }
     }
 
@@ -143,10 +144,11 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
             return null;
         }
 
+        String sanitizedDescription = piiSanitizer.sanitize(rawDescription);
         try {
-            return callGeminiApiForMerchant(rawDescription, availableCategories);
+            return callGeminiApiForMerchant(sanitizedDescription, availableCategories);
         } catch (Exception ex) {
-            log.warn("Falha ao consultar IA Gemini para classificar estabelecimento '{}': {}", rawDescription, ex.getMessage());
+            log.warn("Falha ao consultar IA Gemini para classificar estabelecimento '{}': {}", sanitizedDescription, ex.getMessage());
             return null;
         }
     }
@@ -189,11 +191,8 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
 
         String responseJson = executePostWithModelFallback(requestBody);
 
-        JsonNode root = objectMapper.readTree(responseJson);
-        JsonNode candidates = root.path("candidates");
-        if (candidates.isArray() && !candidates.isEmpty()) {
-            JsonNode textNode = candidates.get(0).path("content").path("parts").get(0).path("text");
-            String rawText = textNode.asText("{}").trim();
+        String rawText = extractTextFromGeminiResponse(responseJson);
+        if (!rawText.isBlank()) {
             if (rawText.startsWith("```json")) rawText = rawText.substring(7);
             if (rawText.startsWith("```")) rawText = rawText.substring(3);
             if (rawText.endsWith("```")) rawText = rawText.substring(0, rawText.length() - 3);
@@ -412,10 +411,16 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
 
         org.springframework.web.client.HttpStatusCodeException lastHttpException = null;
 
+        int attempts = 0;
+        final int maxAttempts = 4;
         for (String apiVersion : List.of("v1beta", "v1")) {
             for (String model : modelsToTry) {
+                if (attempts >= maxAttempts) {
+                    break;
+                }
+                attempts++;
                 try {
-                    String urlString = "https://generativelanguage.googleapis.com/" + apiVersion + "/models/" + model + ":generateContent?key=" + apiKey;
+                    String urlString = "https://generativelanguage.googleapis.com/" + apiVersion + "/models/" + model + ":generateContent";
                     java.net.URI targetUri = java.net.URI.create(urlString);
 
                     String responseJson = restClient.post()
@@ -429,8 +434,8 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
                     String transcription = extractTextFromGeminiResponse(responseJson);
 
                     if (!transcription.isBlank()) {
-                        log.info("Transcrição de áudio concluída com sucesso pelo modelo '{}' ({}): \"{}\"",
-                                model, apiVersion, transcription);
+                        log.info("Transcrição de áudio concluída com sucesso pelo modelo '{}' ({}, tamanho={} caracteres).",
+                                model, apiVersion, transcription.length());
                         return transcription;
                     }
 
@@ -454,6 +459,9 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
                     }
                     throw ex;
                 }
+            }
+            if (attempts >= maxAttempts) {
+                break;
             }
         }
 
@@ -484,7 +492,7 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
         JsonNode parsed = objectMapper.readTree(jsonContent);
 
         String description = parsed.path("description").asText("Lançamento");
-        BigDecimal amount = BigDecimal.valueOf(parsed.path("amount").asDouble(0.0)).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal amount = parseDecimalAmount(parsed.path("amount"));
         String typeStr = parsed.path("type").asText("EXPENSE");
         TransactionType type = "INCOME".equalsIgnoreCase(typeStr) ? TransactionType.INCOME :
                 "TRANSFER".equalsIgnoreCase(typeStr) ? TransactionType.TRANSFER : TransactionType.EXPENSE;
@@ -541,7 +549,7 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
 
         for (String apiVersion : List.of("v1beta", "v1")) {
             try {
-                String listUrl = "https://generativelanguage.googleapis.com/" + apiVersion + "/models?key=" + apiKey;
+                String listUrl = "https://generativelanguage.googleapis.com/" + apiVersion + "/models";
                 java.net.URI uri = java.net.URI.create(listUrl);
 
                 String response = restClient.get()
@@ -656,11 +664,17 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
 
         org.springframework.web.client.HttpStatusCodeException lastHttpException = null;
 
-        // Testa em v1beta e fallback em v1 caso a versão da API seja estrita
+        // Testa em v1beta e fallback em v1 com limite rígido de tentativas para evitar tempestade de retries
+        int attempts = 0;
+        final int maxAttempts = 4;
         for (String apiVersion : List.of("v1beta", "v1")) {
             for (String model : modelsToTry) {
+                if (attempts >= maxAttempts) {
+                    break;
+                }
+                attempts++;
                 try {
-                    String urlString = "https://generativelanguage.googleapis.com/" + apiVersion + "/models/" + model + ":generateContent?key=" + apiKey;
+                    String urlString = "https://generativelanguage.googleapis.com/" + apiVersion + "/models/" + model + ":generateContent";
                     java.net.URI targetUri = java.net.URI.create(urlString);
 
                     return restClient.post()
@@ -689,11 +703,44 @@ public class GeminiAiService implements AiExtractionPort, AudioTranscriptionPort
                     throw ex;
                 }
             }
+            if (attempts >= maxAttempts) {
+                break;
+            }
         }
 
         if (lastHttpException != null) {
             throw lastHttpException;
         }
         throw new IllegalStateException("Nenhum modelo Gemini compatível encontrado.");
+    }
+
+    private BigDecimal parseDecimalAmount(JsonNode amountNode) {
+        if (amountNode == null || amountNode.isMissingNode() || amountNode.isNull()) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
+        }
+        try {
+            BigDecimal raw;
+            if (amountNode.isNumber()) {
+                raw = amountNode.decimalValue();
+            } else {
+                String text = amountNode.asText("0").trim().replaceAll("[^0-9.,-]", "");
+                if (text.isBlank()) {
+                    return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
+                }
+                if (text.contains(",") && text.contains(".")) {
+                    if (text.lastIndexOf(',') > text.lastIndexOf('.')) {
+                        text = text.replace(".", "").replace(",", ".");
+                    } else {
+                        text = text.replace(",", "");
+                    }
+                } else if (text.contains(",")) {
+                    text = text.replace(",", ".");
+                }
+                raw = new BigDecimal(text);
+            }
+            return raw.abs().setScale(2, RoundingMode.HALF_EVEN);
+        } catch (Exception ex) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
+        }
     }
 }

@@ -29,8 +29,9 @@ public class EncryptionService {
     private static final int GCM_IV_LENGTH_BYTES = 12;
     private static final int GCM_TAG_LENGTH_BITS = 128;
     public static final String PREFIX_V1 = "enc:v1:";
+    public static final String PROTECTED_PLACEHOLDER = "[Dado Protegido]";
 
-    private static EncryptionService instance;
+    private static volatile EncryptionService instance;
 
     private final SecretKey secretKey;
     private final SecureRandom secureRandom;
@@ -41,7 +42,13 @@ public class EncryptionService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public EncryptionService(EncryptionProperties properties) {
-        this.secretKey = deriveKey(properties != null ? properties.getMasterKey() : null);
+        String key = properties != null ? properties.getMasterKey() : null;
+        if (key == null || key.isBlank()
+                || "default-master-key-change-in-prod-32bytes!".equals(key)
+                || "economiarealsecretkey2026aes256bit!".equals(key)) {
+            log.warn("SEGURANÇA: ENCRYPTION_MASTER_KEY está utilizando valor padrão. Defina uma chave exclusiva de 32+ caracteres via variável de ambiente em produção.");
+        }
+        this.secretKey = deriveKey(key);
         this.secureRandom = new SecureRandom();
         setGlobalInstance(this);
     }
@@ -133,7 +140,7 @@ public class EncryptionService {
             return new String(plainBytes, StandardCharsets.UTF_8);
         } catch (Exception e) {
             log.warn("Aviso ao decifrar campo sensível (possível chave divergente ou dado ilegível): {}", e.getMessage());
-            return "[Dado Protegido]";
+            return PROTECTED_PLACEHOLDER;
         }
     }
 

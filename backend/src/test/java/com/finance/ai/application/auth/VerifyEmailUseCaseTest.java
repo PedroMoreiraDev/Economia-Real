@@ -99,5 +99,43 @@ class VerifyEmailUseCaseTest {
         assertThatThrownBy(() -> verifyEmailUseCase.execute(email, "123456"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("expirado");
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("Segurança (Anti Account Takeover): deve bloquear verifyEmail em conta já verificada sem emitir JWT")
+    void shouldRejectVerifyEmailForAlreadyVerifiedAccount() {
+        String email = "vitima@finance.com";
+        User verifiedUser = User.create(email, "Vítima", "hash123");
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(verifiedUser));
+
+        assertThatThrownBy(() -> verifyEmailUseCase.execute(email, "000000"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("já foi verificada");
+
+        org.mockito.Mockito.verifyNoInteractions(tokenProvider);
+    }
+
+    @Test
+    @DisplayName("Anti-Força Bruta: deve persistir incremento de tentativas incorretas mesmo ao lançar exceção")
+    void shouldPersistFailedVerificationAttempts() {
+        String email = "pedro@finance.com";
+        User user = User.createWithVerification(
+                email,
+                "Pedro",
+                "hash123",
+                "123456",
+                Instant.now().plus(15, ChronoUnit.MINUTES)
+        );
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> verifyEmailUseCase.execute(email, "000000"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Tentativas restantes: 4");
+
+        assertThat(user.getVerificationAttempts()).isEqualTo(1);
+        verify(userRepository).save(user);
     }
 }

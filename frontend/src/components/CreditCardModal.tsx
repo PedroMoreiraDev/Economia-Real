@@ -33,11 +33,24 @@ export const CreditCardModal: React.FC<CreditCardModalProps> = ({
     setLoading(true);
 
     try {
+      const parsedLimit = parseFloat(creditLimit);
+      const parsedClosing = parseInt(closingDay, 10);
+      const parsedDue = parseInt(dueDay, 10);
+      if (isNaN(parsedLimit) || parsedLimit <= 0) {
+        throw new Error('Informe um limite de crédito maior que zero.');
+      }
+      if (isNaN(parsedClosing) || parsedClosing < 1 || parsedClosing > 31) {
+        throw new Error('O dia de fechamento deve estar entre 1 e 31.');
+      }
+      if (isNaN(parsedDue) || parsedDue < 1 || parsedDue > 31) {
+        throw new Error('O dia de vencimento deve estar entre 1 e 31.');
+      }
+
       const payload: CreateCardPayload = {
         name: name.trim(),
-        creditLimit: parseFloat(creditLimit),
-        closingDay: parseInt(closingDay, 10),
-        dueDay: parseInt(dueDay, 10),
+        creditLimit: parsedLimit,
+        closingDay: parsedClosing,
+        dueDay: parsedDue,
       };
       await createCreditCardApi(token, payload);
       setName('');

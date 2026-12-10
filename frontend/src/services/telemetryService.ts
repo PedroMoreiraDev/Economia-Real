@@ -232,8 +232,10 @@ export function initTelemetry(): void {
 
       const win = window as any;
       win.dataLayer = win.dataLayer || [];
-      function gtag(...args: any[]) {
-        win.dataLayer?.push(args);
+      // GA4 gtag.js exige explicitamente o objeto `arguments` (não um Array) no dataLayer
+      function gtag() {
+        // eslint-disable-next-line prefer-rest-params
+        win.dataLayer?.push(arguments);
       }
       win.gtag = gtag;
 
@@ -267,9 +269,9 @@ export function initTelemetry(): void {
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       if (docHeight > 0 && (scrollY / docHeight) >= 0.4) {
         triggerQualifiedVisit('scroll_depth_40');
-        window.removeEventListener('scroll', handleScroll);
       }
     };
+    qualifiedScrollHandler = handleScroll;
     window.addEventListener('scroll', handleScroll, { passive: true });
   }
 
@@ -277,10 +279,16 @@ export function initTelemetry(): void {
   trackEvent('page_view', { title: document.title });
 }
 
+let qualifiedScrollHandler: (() => void) | null = null;
+
 function triggerQualifiedVisit(reason: string) {
   if (qualifiedVisitFired) return;
   qualifiedVisitFired = true;
   if (qualifiedVisitTimer) clearTimeout(qualifiedVisitTimer);
+  if (qualifiedScrollHandler) {
+    window.removeEventListener('scroll', qualifiedScrollHandler);
+    qualifiedScrollHandler = null;
+  }
 
   trackEvent('qualified_visit', { qualified_reason: reason });
 }

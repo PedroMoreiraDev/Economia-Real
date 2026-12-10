@@ -411,16 +411,19 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                   ? `Nenhuma movimentação encontrada para o filtro de categoria selecionado.`
                   : showOnlyUncategorized
                     ? `Nenhuma movimentação sem categoria encontrada.`
-                    : txFilterMode === 'month'
-                      ? `Nenhuma movimentação registrada em ${formatMonthLabel(selectedMonth)}.`
-                      : 'Nenhuma movimentação registrada.'}
+                    : typeFilter !== 'ALL'
+                      ? `Nenhuma ${typeFilter === 'INCOME' ? 'receita' : 'despesa'} encontrada no período.`
+                      : txFilterMode === 'month'
+                        ? `Nenhuma movimentação registrada em ${formatMonthLabel(selectedMonth)}.`
+                        : 'Nenhuma movimentação registrada.'}
             </p>
-            {searchQuery || categoryFilter !== 'ALL' || showOnlyUncategorized ? (
+            {searchQuery || categoryFilter !== 'ALL' || showOnlyUncategorized || typeFilter !== 'ALL' ? (
               <button
                 onClick={() => {
                   onSearchQueryChange('');
                   onCategoryFilterChange('ALL');
                   onShowOnlyUncategorizedChange(false);
+                  onTypeFilterChange('ALL');
                 }}
                 className="btn-duo btn-duo-white text-xs px-3.5 py-1.5"
               >

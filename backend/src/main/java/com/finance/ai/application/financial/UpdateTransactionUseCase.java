@@ -68,10 +68,11 @@ public class UpdateTransactionUseCase {
                     .orElseThrow(() -> new IllegalArgumentException("Conta de origem não encontrada ou não pertence ao usuário."));
         }
 
-        if (type == TransactionType.TRANSFER && destinationAccountId != null) {
+        if (destinationAccountId != null) {
             accountRepository.findByIdAndUserId(destinationAccountId, userId)
                     .orElseThrow(() -> new IllegalArgumentException("Conta de destino não encontrada ou não pertence ao usuário."));
         }
+        UUID effectiveDestinationAccountId = (type == TransactionType.TRANSFER) ? destinationAccountId : null;
 
         // Prevenção contra IDOR: validação de pertencimento da categoria ao usuário
         if (categoryId != null && categoryRepository != null) {
@@ -80,16 +81,13 @@ public class UpdateTransactionUseCase {
         }
 
         String existingPrefix = extractRecurringPrefix(existing.getNotes());
-        String userNotePart = (notes != null && !notes.isBlank() && (existingPrefix == null || !notes.contains(existingPrefix)))
-                ? " | " + notes.trim()
-                : "";
+        String cleanUserNote = extractManualUserNote(notes, existingPrefix);
+        String userNotePart = !cleanUserNote.isBlank() ? " | " + cleanUserNote : "";
         String finalNotes = notes;
         if (existingPrefix != null) {
-            if (notes == null || notes.isBlank() || !notes.contains(existingPrefix)) {
-                String typeLabel = resolveRecurringTypeLabel(existingPrefix, type);
-                String existingCounter = extractRecurringCounter(existing.getNotes());
-                finalNotes = existingPrefix + existingCounter + " | " + typeLabel + description.trim() + userNotePart;
-            }
+            String typeLabel = resolveRecurringTypeLabel(existingPrefix, type);
+            String existingCounter = extractRecurringCounter(existing.getNotes());
+            finalNotes = existingPrefix + existingCounter + " | " + typeLabel + description.trim() + userNotePart;
         }
 
         var updated = existing.withUpdates(
@@ -99,7 +97,7 @@ public class UpdateTransactionUseCase {
                 settlementDate,
                 description,
                 accountId,
-                destinationAccountId,
+                effectiveDestinationAccountId,
                 categoryId,
                 finalNotes
         );
@@ -154,7 +152,7 @@ public class UpdateTransactionUseCase {
                             settlementDate,
                             description.trim(),
                             accountId,
-                            destinationAccountId,
+                            effectiveDestinationAccountId,
                             categoryId,
                             currentNotes
                     ));
@@ -190,7 +188,7 @@ public class UpdateTransactionUseCase {
                                 futureSettlement,
                                 futureDescription,
                                 accountId,
-                                destinationAccountId,
+                                effectiveDestinationAccountId,
                                 categoryId,
                                 futureNotes
                         );
@@ -204,7 +202,7 @@ public class UpdateTransactionUseCase {
                                 futureSettlement,
                                 futureDescription,
                                 accountId,
-                                destinationAccountId,
+                                effectiveDestinationAccountId,
                                 categoryId,
                                 futureNotes
                         );
@@ -257,7 +255,7 @@ public class UpdateTransactionUseCase {
                                 futureSettlement,
                                 futureDescription,
                                 accountId,
-                                destinationAccountId,
+                                effectiveDestinationAccountId,
                                 categoryId,
                                 futureNotes
                         );
@@ -301,6 +299,36 @@ public class UpdateTransactionUseCase {
         }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(\\d+/\\d+\\)").matcher(notes);
         return m.find() ? " " + m.group() : "";
+    }
+
+    private static String extractManualUserNote(String rawNotes, String existingPrefix) {
+        if (rawNotes == null || rawNotes.isBlank()) {
+            return "";
+        }
+        String trimmed = rawNotes.trim();
+        if (existingPrefix != null && trimmed.contains(existingPrefix)) {
+            int lastPipe = trimmed.lastIndexOf('|');
+            if (lastPipe >= 0 && lastPipe < trimmed.length() - 1) {
+                String candidate = trimmed.substring(lastPipe + 1).trim();
+                if (!isSyntheticRecurringLabel(candidate)) {
+                    return candidate;
+                }
+            }
+            return "";
+        }
+        if (isSyntheticRecurringLabel(trimmed)) {
+            return "";
+        }
+        return trimmed;
+    }
+
+    private static boolean isSyntheticRecurringLabel(String text) {
+        if (text == null || text.isBlank()) return true;
+        String lower = text.trim().toLowerCase();
+        return lower.equals("custo fixo programado")
+                || lower.startsWith("lançamento do custo fixo:")
+                || lower.startsWith("despesa recorrente:")
+                || lower.startsWith("entrada recorrente:");
     }
 
     public static String extractRecurringPrefix(String notes) {

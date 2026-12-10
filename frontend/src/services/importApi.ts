@@ -1,6 +1,6 @@
 import { ImportStatementResult, ImportBatch } from '../types/import';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export async function uploadStatementApi(
   token: string,
@@ -31,6 +31,7 @@ export async function uploadStatementApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na importação: ${res.status}`;
     try {
       const body = await res.json();
@@ -53,6 +54,7 @@ export async function fetchImportBatchesApi(token: string): Promise<ImportBatch[
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao carregar histórico de importações.');
   }
 

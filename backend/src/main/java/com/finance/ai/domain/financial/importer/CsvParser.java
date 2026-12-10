@@ -99,6 +99,9 @@ public class CsvParser {
                 }
 
                 BigDecimal absoluteAmount = row.rawAmount().abs().setScale(2, RoundingMode.HALF_EVEN);
+                if (absoluteAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
                 items.add(new ParsedTransactionItem(row.extId(), row.date(), absoluteAmount, row.description(), isExpense));
             }
         }
@@ -206,9 +209,13 @@ public class CsvParser {
 
         if (clean.isBlank()) return null;
 
-        // Trata formato brasileiro: "1.250,50" -> "1250.50"
+        // Detecta formato brasileiro ("1.250,50") vs formato americano ("1,250.50") pela posição do último separador
         if (clean.contains(",") && clean.contains(".")) {
-            clean = clean.replace(".", "").replace(",", ".");
+            if (clean.lastIndexOf(',') > clean.lastIndexOf('.')) {
+                clean = clean.replace(".", "").replace(",", ".");
+            } else {
+                clean = clean.replace(",", "");
+            }
         } else if (clean.contains(",")) {
             clean = clean.replace(",", ".");
         }

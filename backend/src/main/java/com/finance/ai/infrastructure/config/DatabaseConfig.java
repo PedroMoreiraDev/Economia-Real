@@ -31,7 +31,8 @@ public class DatabaseConfig {
 
     @Bean
     @Primary
-    public DataSource dataSource(DataSourceProperties properties) {
+    @ConfigurationProperties("spring.datasource.hikari")
+    public HikariDataSource dataSource(DataSourceProperties properties) {
         String rawUrl = properties.getUrl();
         String username = properties.getUsername();
         String password = properties.getPassword();

@@ -164,8 +164,13 @@ public class UpdateRecurringBillUseCase {
                 }
             }
         } else {
+            LocalDate firstDayOfCurrentMonth = LocalDate.now().withDayOfMonth(1);
             for (Transaction tx : linkedTransactions) {
                 LocalDate currentAccrual = tx.getAccrualDate();
+                // Preserva intacto o histórico de meses passados já pagos; sincroniza apenas mês atual e futuros
+                if (currentAccrual.isBefore(firstDayOfCurrentMonth)) {
+                    continue;
+                }
                 LocalDate newAccrualDate = currentAccrual;
 
                 if (cmd.dayOfMonth() > 0) {

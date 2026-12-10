@@ -94,13 +94,19 @@ public class RecurringBill {
     }
 
     /**
-     * Verifica se a despesa vence dentro de uma janela de dias a partir de hoje.
+     * Verifica se a despesa vence dentro de uma janela de dias a partir de hoje,
+     * incluindo vencimentos na virada para o mês seguinte.
      */
     public boolean isDueWithinDays(LocalDate today, int daysAhead) {
         if (!this.active) {
             return false;
         }
         LocalDate currentMonthDueDate = calculateDueDate(today);
+        if (currentMonthDueDate.isBefore(today)) {
+            LocalDate nextMonthDueDate = calculateDueDate(today.plusMonths(1));
+            long nextDiff = java.time.temporal.ChronoUnit.DAYS.between(today, nextMonthDueDate);
+            return nextDiff >= 0 && nextDiff <= daysAhead;
+        }
         long daysDiff = java.time.temporal.ChronoUnit.DAYS.between(today, currentMonthDueDate);
         return daysDiff >= 0 && daysDiff <= daysAhead;
     }

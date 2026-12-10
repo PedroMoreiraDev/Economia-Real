@@ -86,14 +86,16 @@ public class PdfInvoiceParser {
         }
 
         int invoiceYear = detectInvoiceYear(fullText);
+        Integer invoiceMonth = detectInvoiceMonth(fullText);
         String[] lines = fullText.split("\\r?\\n");
+        Map<String, Integer> occurrenceCounter = new HashMap<>();
 
         for (String rawLine : lines) {
             String line = rawLine.trim();
             if (line.isBlank() || isNoiseLine(line))
                 continue;
 
-            ParsedTransactionItem item = tryParseLine(line, invoiceYear, isCreditCard);
+            ParsedTransactionItem item = tryParseLine(line, invoiceYear, invoiceMonth, isCreditCard, occurrenceCounter);
             if (item != null) {
                 items.add(item);
             }
@@ -102,14 +104,21 @@ public class PdfInvoiceParser {
         return items;
     }
 
-    private ParsedTransactionItem tryParseLine(String line, int defaultYear, boolean isCreditCard) {
+    private ParsedTransactionItem tryParseLine(String line, int defaultYear, Integer invoiceMonth,
+            boolean isCreditCard, Map<String, Integer> occurrenceCounter) {
         // Tentativa 1: "DD MMM Descrição Valor" (Nubank, Inter)
         Matcher mTextual = PATTERN_DATE_TEXTUAL.matcher(line);
         if (mTextual.matches()) {
             int day = Integer.parseInt(mTextual.group(1));
             String monthStr = mTextual.group(2).toLowerCase();
             int month = MONTH_NAMES.getOrDefault(monthStr, 1);
-            LocalDate date = LocalDate.of(defaultYear, month, day);
+            int resolvedYear = resolveYearWithRollover(defaultYear, invoiceMonth, month);
+            LocalDate date;
+            try {
+                date = LocalDate.of(resolvedYear, month, day);
+            } catch (java.time.DateTimeException e) {
+                return null;
+            }
 
             String desc = mTextual.group(3).trim();
             BigDecimal amount = parseAmount(mTextual.group(4));
@@ -118,7 +127,7 @@ public class PdfInvoiceParser {
                 return null;
 
             boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
-            String id = generateExternalId(date, desc, amount);
+            String id = generateExternalId(date, desc, amount, occurrenceCounter);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
         }
@@ -126,7 +135,7 @@ public class PdfInvoiceParser {
         // Tentativa 2: "DD/MM[/YYYY] Descrição Valor"
         Matcher mNumeric = PATTERN_DATE_NUMERIC.matcher(line);
         if (mNumeric.matches()) {
-            LocalDate date = parseDate(mNumeric.group(1), defaultYear);
+            LocalDate date = parseDate(mNumeric.group(1), defaultYear, invoiceMonth);
             String desc = mNumeric.group(2).trim();
             BigDecimal amount = parseAmount(mNumeric.group(3));
 
@@ -134,7 +143,7 @@ public class PdfInvoiceParser {
                 return null;
 
             boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
-            String id = generateExternalId(date, desc, amount);
+            String id = generateExternalId(date, desc, amount, occurrenceCounter);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
         }
@@ -143,14 +152,14 @@ public class PdfInvoiceParser {
         Matcher mDescFirst = PATTERN_DESC_FIRST.matcher(line);
         if (mDescFirst.matches()) {
             String desc = mDescFirst.group(1).trim();
-            LocalDate date = parseDate(mDescFirst.group(2), defaultYear);
+            LocalDate date = parseDate(mDescFirst.group(2), defaultYear, invoiceMonth);
             BigDecimal amount = parseAmount(mDescFirst.group(3));
 
             if (date == null || amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc))
                 return null;
 
             boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
-            String id = generateExternalId(date, desc, amount);
+            String id = generateExternalId(date, desc, amount, occurrenceCounter);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
         }
@@ -175,8 +184,7 @@ public class PdfInvoiceParser {
     }
 
     private int detectInvoiceYear(String fullText) {
-        // Procura por anos de 4 dígitos como 2024, 2025, 2026, 2027
-        Pattern yearPattern = Pattern.compile("\\b(202[4-9])\\b");
+        Pattern yearPattern = Pattern.compile("\\b(20\\d{2})\\b");
         Matcher m = yearPattern.matcher(fullText);
         if (m.find()) {
             return Integer.parseInt(m.group(1));
@@ -184,12 +192,38 @@ public class PdfInvoiceParser {
         return LocalDate.now().getYear();
     }
 
-    private LocalDate parseDate(String raw, int defaultYear) {
+    private Integer detectInvoiceMonth(String fullText) {
+        // Detecta vencimento ou referência da fatura (ex: "Vencimento: 10/01/2027" ou
+        // "Fatura de Janeiro")
+        Pattern dueDatePattern = Pattern
+                .compile("(?i)(?:vencimento|fechamento|fatura)\\D{0,20}\\d{2}/(\\d{2})/20\\d{2}");
+        Matcher m = dueDatePattern.matcher(fullText);
+        if (m.find()) {
+            int month = Integer.parseInt(m.group(1));
+            if (month >= 1 && month <= 12) {
+                return month;
+            }
+        }
+        return null;
+    }
+
+    private int resolveYearWithRollover(int defaultYear, Integer invoiceMonth, int itemMonth) {
+        // Virada de ano: compra de novembro/dezembro em fatura com vencimento em
+        // janeiro/fevereiro pertence ao ano anterior
+        if (invoiceMonth != null && invoiceMonth <= 2 && itemMonth >= 11) {
+            return defaultYear - 1;
+        }
+        return defaultYear;
+    }
+
+    private LocalDate parseDate(String raw, int defaultYear, Integer invoiceMonth) {
         try {
             String[] parts = raw.split("/");
             int day = Integer.parseInt(parts[0]);
             int month = Integer.parseInt(parts[1]);
-            int year = parts.length > 2 ? parseYear(parts[2], defaultYear) : defaultYear;
+            int year = parts.length > 2
+                    ? parseYear(parts[2], defaultYear)
+                    : resolveYearWithRollover(defaultYear, invoiceMonth, month);
             return LocalDate.of(year, month, day);
         } catch (Exception e) {
             return null;
@@ -240,8 +274,13 @@ public class PdfInvoiceParser {
                 lower.length() < 2;
     }
 
-    private String generateExternalId(LocalDate date, String desc, BigDecimal amount) {
-        String raw = date.toString() + "|" + desc.toLowerCase().trim() + "|" + amount.toPlainString();
+    private String generateExternalId(LocalDate date, String desc, BigDecimal amount,
+            Map<String, Integer> occurrenceCounter) {
+        String baseKey = date.toString() + "|" + desc.toLowerCase().trim() + "|" + amount.toPlainString();
+        int occurrence = occurrenceCounter.merge(baseKey, 1, Integer::sum);
+        // Preserva o hash original na 1ª ocorrência para compatibilidade retroativa com
+        // importações já existentes
+        String raw = occurrence == 1 ? baseKey : (baseKey + "#" + occurrence);
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
             byte[] hash = md.digest(raw.getBytes());

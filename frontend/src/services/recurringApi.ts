@@ -1,6 +1,6 @@
 import { RecurringBill, CreateRecurringBillPayload, UpdateRecurringBillPayload, PayRecurringBillPayload } from '../types/recurring';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export async function fetchRecurringBillsApi(token: string, month?: string): Promise<RecurringBill[]> {
   const url = month 
@@ -15,6 +15,7 @@ export async function fetchRecurringBillsApi(token: string, month?: string): Pro
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao carregar despesas recorrentes.');
   }
 
@@ -33,6 +34,7 @@ export async function createRecurringBillApi(token: string, payload: CreateRecur
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao cadastrar despesa recorrente.';
     try {
       const data = await res.json();
@@ -58,6 +60,7 @@ export async function updateRecurringBillApi(token: string, id: string, payload:
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao atualizar despesa recorrente.';
     try {
       const data = await res.json();
@@ -80,6 +83,7 @@ export async function deleteRecurringBillApi(token: string, id: string): Promise
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao excluir despesa recorrente.');
   }
 }
@@ -96,6 +100,7 @@ export async function payRecurringBillApi(token: string, id: string, payload?: P
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao registrar pagamento da despesa recorrente.';
     try {
       const data = await res.json();

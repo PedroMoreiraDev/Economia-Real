@@ -30,6 +30,13 @@ public final class InstallmentSplitter {
             return List.of(normalizedTotal);
         }
 
+        // Garante que cada parcela tenha ao menos R$ 0,01 (evita parcelas zeradas que violam invariante de transação > 0)
+        var minimumTotal = new BigDecimal("0.01").multiply(BigDecimal.valueOf(totalInstallments));
+        if (normalizedTotal.compareTo(minimumTotal) < 0) {
+            throw new IllegalArgumentException(
+                    "Valor total insuficiente para dividir em " + totalInstallments + " parcelas (mínimo R$ 0,01 por parcela).");
+        }
+
         // Parcela base truncada para baixo
         var baseAmount = normalizedTotal.divide(BigDecimal.valueOf(totalInstallments), 2, RoundingMode.DOWN);
         var totalBase = baseAmount.multiply(BigDecimal.valueOf(totalInstallments));

@@ -54,3 +54,47 @@ export function cleanTransactionNotes(rawNotes?: string | null, description?: st
 
   return text;
 }
+
+/**
+ * Extrai EXCLUSIVAMENTE a observação manual digitada pelo usuário para preenchimento
+ * de formulários de edição, ignorando rótulos sintéticos de recorrência/custo fixo
+ * para evitar duplicação progressiva de texto ao salvar.
+ */
+export function extractEditableUserNotes(rawNotes?: string | null, description?: string): string {
+  if (!rawNotes || !rawNotes.trim()) return '';
+  const trimmed = rawNotes.trim();
+
+  const isRecurring =
+    trimmed.includes('RECURRING_BILL:') ||
+    trimmed.includes('RECURRING_EXPENSE:') ||
+    trimmed.includes('RECURRING_INCOME:');
+
+  if (!isRecurring) {
+    return trimmed;
+  }
+
+  // Formato backend: "RECURRING_X:uuid (1/3) | Tipo: Desc | Nota manual" ou "RECURRING_X:uuid - Tipo: Desc (1/3) | Nota manual"
+  const parts = trimmed.split('|').map((p) => p.trim()).filter(Boolean);
+  if (parts.length <= 1) {
+    return '';
+  }
+
+  const candidate = parts[parts.length - 1];
+  const lower = candidate.toLowerCase();
+  if (
+    lower === 'custo fixo programado' ||
+    lower === 'despesa recorrente' ||
+    lower === 'renda recorrente' ||
+    lower.startsWith('lançamento do custo fixo:') ||
+    lower.startsWith('lançamento da despesa fixa:') ||
+    lower.startsWith('despesa recorrente:') ||
+    lower.startsWith('entrada recorrente:') ||
+    lower.startsWith('importado via ')
+  ) {
+    return '';
+  }
+  if (description && lower === description.toLowerCase().trim()) {
+    return '';
+  }
+  return candidate;
+}

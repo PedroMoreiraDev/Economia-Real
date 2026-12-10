@@ -112,6 +112,9 @@ public class OfxParser {
         }
 
         BigDecimal absoluteAmount = rawAmount.abs().setScale(2, RoundingMode.HALF_EVEN);
+        if (absoluteAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
 
         return new ParsedTransactionItem(
                 fitId != null ? fitId.trim() : null,
@@ -148,7 +151,11 @@ public class OfxParser {
         String clean = rawDate.replaceAll("\\[.*?\\]", "").trim();
         if (clean.length() >= 8) {
             String ymd = clean.substring(0, 8);
-            return LocalDate.parse(ymd, DateTimeFormatter.ofPattern("yyyyMMdd"));
+            try {
+                return LocalDate.parse(ymd, DateTimeFormatter.ofPattern("yyyyMMdd"));
+            } catch (java.time.DateTimeException ignored) {
+                return LocalDate.now();
+            }
         }
         return LocalDate.now();
     }

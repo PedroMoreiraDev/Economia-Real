@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export interface UserPreferencesDto {
   onboardingCompleted: boolean;
@@ -13,6 +13,7 @@ export async function getUserPreferencesApi(token: string): Promise<UserPreferen
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao obter preferências do usuário.');
   }
 
@@ -34,6 +35,7 @@ export async function updateUserPreferencesApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao atualizar preferências do usuário.');
   }
 

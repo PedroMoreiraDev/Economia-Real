@@ -1,7 +1,7 @@
 import { AnalyticsOverview } from '../types/analytics';
 import { TransactionDateMode } from '../types/financial';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export async function fetchAnalyticsOverviewApi(
   token: string,
@@ -24,6 +24,7 @@ export async function fetchAnalyticsOverviewApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao carregar métricas analíticas.');
   }
 

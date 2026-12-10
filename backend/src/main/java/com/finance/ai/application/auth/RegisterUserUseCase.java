@@ -95,9 +95,15 @@ public class RegisterUserUseCase {
                 throw new EmailAlreadyRegisteredException("E-mail já cadastrado: " + normalizedEmail);
             }
 
-            // Se ainda não ativou a conta, renova o código e reenvia o e-mail em vez de travar
+            // Se ainda não ativou a conta, atualiza nome, senha e código para impedir account pre-hijacking
             String renewedCode = String.format("%06d", RANDOM.nextInt(1000000));
-            existing.renewVerificationCode(renewedCode, Instant.now().plus(15, ChronoUnit.MINUTES));
+            String updatedPasswordHash = passwordEncoder.encode(rawPassword);
+            existing.updatePendingRegistration(
+                    fullName,
+                    updatedPasswordHash,
+                    renewedCode,
+                    Instant.now().plus(15, ChronoUnit.MINUTES)
+            );
             userRepository.save(existing);
             if (emailSenderService != null) {
                 emailSenderService.sendVerificationCode(existing.getEmail(), existing.getFullName(), renewedCode);

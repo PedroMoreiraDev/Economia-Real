@@ -1,3 +1,5 @@
+import { getLocalMonthIso } from './dateUtils';
+
 export interface SpendingLimitResolution {
   limit: number;
   isInherited: boolean;
@@ -67,7 +69,7 @@ export function getSpendingLimitsTimeline(userId: string): Record<string, number
     if (legacy) {
       const parsed = parseFloat(legacy);
       if (!isNaN(parsed) && parsed > 0) {
-        const currentMonth = new Date().toISOString().substring(0, 7);
+        const currentMonth = getLocalMonthIso();
         const migrated: Record<string, number> = { [currentMonth]: parsed };
         localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(migrated));
         localStorage.removeItem(`${LEGACY_KEY_PREFIX}${userId}`);

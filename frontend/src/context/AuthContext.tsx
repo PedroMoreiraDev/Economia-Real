@@ -42,13 +42,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(remoteUser);
         localStorage.setItem(USER_KEY, JSON.stringify(remoteUser));
       } catch (err: any) {
-        // Se a requisição foi abortada por timeout ou erro de rede enquanto o servidor acorda,
-        // preservamos os dados locais para não ejetar o usuário nem travar a tela
-        if (err?.name === 'AbortError' || err?.message?.includes('Failed to fetch') || err?.message?.includes('NetworkError')) {
-          console.warn('Backend em inicialização ou rede lenta. Mantendo sessão local cached.');
-        } else {
-          console.warn('Sessão expirada ou token inválido:', err);
+        // Só encerra a sessão quando o backend confirmar explicitamente que o token/conta é inválido (401/403/404).
+        // Erros transitórios de cold start (500/502/503/504), timeout ou falha de rede preservam a sessão local.
+        const status = err?.apiError?.status ?? err?.status;
+        if (status === 401 || status === 403 || status === 404) {
+          console.warn('Sessão expirada ou conta indisponível (HTTP ' + status + ').');
           logout();
+        } else {
+          console.warn('Backend em inicialização ou falha transitória. Mantendo sessão local cached.');
         }
       } finally {
         setIsLoading(false);

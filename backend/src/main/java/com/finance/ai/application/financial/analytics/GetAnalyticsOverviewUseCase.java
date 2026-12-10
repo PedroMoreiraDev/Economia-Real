@@ -59,6 +59,9 @@ public class GetAnalyticsOverviewUseCase {
             BigDecimal exp = BigDecimal.ZERO;
 
             for (Transaction tx : txs) {
+                if (isSavingsGoalMovement(tx.getNotes())) {
+                    continue;
+                }
                 if (tx.getType() == TransactionType.INCOME) {
                     inc = inc.add(tx.getAmount());
                 } else if (tx.getType() == TransactionType.EXPENSE) {
@@ -97,6 +100,9 @@ public class GetAnalyticsOverviewUseCase {
         BigDecimal totalExpenses = BigDecimal.ZERO;
 
         for (Transaction tx : targetMonthTxs) {
+            if (isSavingsGoalMovement(tx.getNotes())) {
+                continue;
+            }
             if (tx.getType() == TransactionType.EXPENSE) {
                 BigDecimal val = tx.getAmount();
                 totalExpenses = totalExpenses.add(val);
@@ -156,7 +162,7 @@ public class GetAnalyticsOverviewUseCase {
                         catBudgets.stream()
                                 .filter(b -> !b.getMonthReference().withDayOfMonth(1).isAfter(currentMonth))
                                 .max(Comparator.comparing(Budget::getMonthReference))
-                                .orElseGet(() -> catBudgets.stream().min(Comparator.comparing(Budget::getMonthReference)).orElse(null))
+                                .orElse(null)
                 );
 
                 if (effective != null) {
@@ -195,5 +201,12 @@ public class GetAnalyticsOverviewUseCase {
         );
 
         return new AnalyticsOverviewDto(monthlyEvolution, categoryDistribution, burnRate);
+    }
+
+    private static boolean isSavingsGoalMovement(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return false;
+        }
+        return notes.startsWith("SAVINGS_GOAL_DEPOSIT:") || notes.startsWith("SAVINGS_GOAL_WITHDRAW:");
     }
 }

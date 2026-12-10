@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UploadCloud, FileText, CheckCircle2, AlertCircle, X, CreditCard, Calendar } from 'lucide-react';
 import { Account } from '../types/financial';
 import { ImportStatementResult } from '../types/import';
@@ -25,7 +25,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportStatementResult | null>(null);
-  const [resultDueMonth, setResultDueMonth] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setResult(null);
+      setFile(null);
+      setIsCreditCard(false);
+      setInvoiceDueDate('');
+      setError(null);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -84,7 +93,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         dueDateToSend
       );
       setResult(res);
-      setResultDueMonth(dueMonth);
       setFile(null);
       onImportCompleted(res.referenceMonth, dueMonth);
     } catch (err: unknown) {
@@ -100,7 +108,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const handleReset = () => {
     setResult(null);
-    setResultDueMonth(undefined);
     setFile(null);
     setIsCreditCard(false);
     setInvoiceDueDate('');
@@ -178,12 +185,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (result?.referenceMonth || resultDueMonth) {
-                    onImportCompleted(result?.referenceMonth, resultDueMonth);
-                  }
-                  onClose();
-                }}
+                onClick={onClose}
                 className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-black"
               >
                 Concluir

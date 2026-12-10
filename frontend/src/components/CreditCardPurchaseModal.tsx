@@ -7,6 +7,7 @@ import { createCategoryApi } from '../services/financialApi';
 import { CategoryCombobox } from './CategoryCombobox';
 import { CurrencyInput } from './CurrencyInput';
 import { useAuth } from '../context/AuthContext';
+import { getLocalDateIso } from '../utils/dateUtils';
 
 interface CreditCardPurchaseModalProps {
   isOpen: boolean;
@@ -28,7 +29,7 @@ export const CreditCardPurchaseModal: React.FC<CreditCardPurchaseModalProps> = (
   const [description, setDescription] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
   const [installments, setInstallments] = useState('1');
-  const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState(() => getLocalDateIso());
   const [categoryId, setCategoryId] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [notes, setNotes] = useState('');
@@ -59,10 +60,19 @@ export const CreditCardPurchaseModal: React.FC<CreditCardPurchaseModalProps> = (
         }
       }
 
+      const parsedAmount = parseFloat(totalAmount);
+      const parsedInstallments = parseInt(installments, 10);
+      if (isNaN(parsedAmount) || parsedAmount <= 0) {
+        throw new Error('Informe um valor total maior que zero.');
+      }
+      if (isNaN(parsedInstallments) || parsedInstallments < 1 || parsedInstallments > 48) {
+        throw new Error('O número de parcelas deve estar entre 1 e 48.');
+      }
+
       const payload: CreatePurchasePayload = {
         description: description.trim(),
-        totalAmount: parseFloat(totalAmount),
-        installments: parseInt(installments, 10),
+        totalAmount: parsedAmount,
+        installments: parsedInstallments,
         purchaseDate,
         categoryId: finalCategoryId || undefined,
         notes: notes.trim() || undefined,

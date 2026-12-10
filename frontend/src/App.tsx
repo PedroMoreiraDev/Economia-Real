@@ -109,6 +109,7 @@ import {
   cacheSpendingLimitsTimeline,
   SpendingLimitResolution,
 } from './utils/spendingLimitTimeline';
+import { getLocalDateIso } from './utils/dateUtils';
 
 function formatBRL(amount: number | undefined): string {
   if (amount === undefined || isNaN(amount)) return 'R$ 0,00';
@@ -243,7 +244,7 @@ const MainDashboard: React.FC = () => {
   const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
   const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState<boolean>(false);
-  const [initialTransactionType, setInitialTransactionType] = useState<TransactionType>('INCOME');
+  const [initialTransactionType, setInitialTransactionType] = useState<TransactionType>('EXPENSE');
   const [aiBudgetModalOpen, setAiBudgetModalOpen] = useState<boolean>(false);
   const [telemetryModalOpen, setTelemetryModalOpen] = useState<boolean>(false);
   const [legalModalOpen, setLegalModalOpen] = useState<boolean>(false);
@@ -258,12 +259,22 @@ const MainDashboard: React.FC = () => {
 
   // Exibe o tutorial automaticamente ao entrar na área logada (se o usuário não tiver desabilitado)
   useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleTourOpen = () => {
+      timer = setTimeout(() => {
+        if (active) setIsTourOpen(true);
+      }, 600);
+    };
+
     if (isAuthenticated && user?.id) {
       const isTourDisabledLocal = localStorage.getItem(`economia_real_tutorial_disabled_${user.id}`) === 'true';
 
       if (token) {
         getUserPreferencesApi(token)
           .then((pref) => {
+            if (!active) return;
             if (pref.onboardingCompleted) {
               localStorage.setItem(`economia_real_tutorial_disabled_${user.id}`, 'true');
               setIsTourOpen(false);
@@ -272,29 +283,26 @@ const MainDashboard: React.FC = () => {
               updateUserPreferencesApi(token, { onboardingCompleted: true }).catch(() => {});
               setIsTourOpen(false);
             } else {
-              const timer = setTimeout(() => {
-                setIsTourOpen(true);
-              }, 600);
-              return () => clearTimeout(timer);
+              scheduleTourOpen();
             }
           })
           .catch(() => {
+            if (!active) return;
             if (!isTourDisabledLocal) {
-              const timer = setTimeout(() => {
-                setIsTourOpen(true);
-              }, 600);
-              return () => clearTimeout(timer);
+              scheduleTourOpen();
             }
           });
       } else if (!isTourDisabledLocal) {
-        const timer = setTimeout(() => {
-          setIsTourOpen(true);
-        }, 600);
-        return () => clearTimeout(timer);
+        scheduleTourOpen();
       }
     } else {
       setIsTourOpen(false);
     }
+
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [isAuthenticated, user?.id, token]);
 
   // Pré-aquecimento silencioso do backend em segundo plano para acordar a instância no Render
@@ -398,9 +406,11 @@ const MainDashboard: React.FC = () => {
   categoriesRef.current = categories;
   const creditCardsRef = useRef<CreditCard[]>([]);
   creditCardsRef.current = creditCards;
+  const loadRequestIdRef = useRef<number>(0);
 
   const loadFinancialData = useCallback(async (options?: { reloadStatic?: boolean; loadAllTransactions?: boolean }) => {
     if (!token) return;
+    const requestId = ++loadRequestIdRef.current;
     setLoadingData(true);
     try {
       const { startDate, endDate } = getMonthRange(selectedMonth);
@@ -427,6 +437,7 @@ const MainDashboard: React.FC = () => {
           fetchCategoriesApi(token),
           fetchCreditCardsApi(token),
         ]);
+        if (requestId !== loadRequestIdRef.current) return;
         setTransactions(txs);
         setSummary(sum);
         setBudgets(bgs);
@@ -436,6 +447,7 @@ const MainDashboard: React.FC = () => {
         setCreditCards(cards);
       } else {
         const [txs, sum, bgs, anls] = await Promise.all(dynamicPromises);
+        if (requestId !== loadRequestIdRef.current) return;
         setTransactions(txs);
         setSummary(sum);
         setBudgets(bgs);
@@ -447,6 +459,7 @@ const MainDashboard: React.FC = () => {
         fetchRecurringBillsApi(token, selectedMonth).catch(() => []),
         fetchSavingsGoalsApi(token).catch(() => []),
       ]).then(([bills, goals]) => {
+        if (requestId !== loadRequestIdRef.current) return;
         setRecurringBills(bills);
         setSavingsGoals(goals);
       });
@@ -458,9 +471,11 @@ const MainDashboard: React.FC = () => {
     } catch (err) {
       console.warn('Erro ao carregar dados financeiros:', err);
     } finally {
-      setLoadingData(false);
+      if (requestId === loadRequestIdRef.current) {
+        setLoadingData(false);
+      }
     }
-  }, [token, selectedMonth, txFilterMode, dateMode]);
+  }, [token, selectedMonth, txFilterMode, dateMode, user]);
 
   const handlePrevMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number);
@@ -494,13 +509,20 @@ const MainDashboard: React.FC = () => {
     if (isAuthenticated && token) {
       loadFinancialData();
     } else {
+      loadRequestIdRef.current++;
       setAccounts([]);
       setCategories([]);
       setTransactions([]);
       setCreditCards([]);
-
+      setRecurringBills([]);
+      setSavingsGoals([]);
       setBudgets([]);
       setAnalytics(null);
+      setSearchQuery('');
+      setTypeFilter('ALL');
+      setCategoryFilter('ALL');
+      setShowOnlyUncategorized(false);
+      setSelectedTxIds(new Set());
       setSummary({
         totalIncome: 0,
         totalExpense: 0,
@@ -898,10 +920,12 @@ const MainDashboard: React.FC = () => {
       }
     }
 
-    // Se houver metas cadastradas especificamente para o mês selecionado no backend, remove-as
+    // Se houver metas cadastradas especificamente para o mês selecionado (não herdadas de meses passados), remove-as
     if (token && budgets.length > 0) {
       try {
-        const toDelete = budgets.filter((b) => !!b.id && b.monthReference && b.monthReference.startsWith(selectedMonth));
+        const toDelete = budgets.filter(
+          (b) => !b.inherited && !!b.id && b.monthReference && b.monthReference.startsWith(selectedMonth)
+        );
         if (toDelete.length > 0) {
           await Promise.all(toDelete.map((b) => deleteBudgetApi(token, b.id!)));
           await loadFinancialData();
@@ -958,7 +982,7 @@ const MainDashboard: React.FC = () => {
   const incomeTransactions = monthTransactions.filter((t) => t.type === 'INCOME');
 
   const defaultTxDate = selectedMonth === getCurrentMonthStr()
-    ? new Date().toISOString().split('T')[0]
+    ? getLocalDateIso()
     : `${selectedMonth}-01`;
 
   return (
@@ -1504,11 +1528,11 @@ const MainDashboard: React.FC = () => {
                   txFilterMode={txFilterMode}
                   onTxFilterModeChange={(mode: 'month' | 'all') => {
                     setTxFilterMode(mode);
-                    loadFinancialData({ loadAllTransactions: mode === 'all' });
                   }}
                   onRefreshData={() => loadFinancialData({ reloadStatic: true })}
                   onAddNewTransaction={() => {
                     setEditingTransaction(null);
+                    setInitialTransactionType('EXPENSE');
                     setTransactionModalOpen(true);
                   }}
                   searchQuery={searchQuery}
@@ -1772,14 +1796,15 @@ const MainDashboard: React.FC = () => {
         accounts={accounts}
         onImportCompleted={(importedMonth?: string, invoiceDueMonth?: string) => {
           const targetMonth = dateMode === 'SETTLEMENT' && invoiceDueMonth ? invoiceDueMonth : importedMonth;
-          if (targetMonth) {
-            setSelectedMonth(targetMonth);
-          }
           if (user?.id) {
             trackStatementImported('EXCEL', 1);
             trackUserActivation(user.id, 'STATEMENT_IMPORT');
           }
-          loadFinancialData({ reloadStatic: true });
+          if (targetMonth && targetMonth !== selectedMonth) {
+            setSelectedMonth(targetMonth);
+          } else {
+            loadFinancialData({ reloadStatic: true });
+          }
         }}
       />
 
@@ -2041,6 +2066,7 @@ const MainDashboard: React.FC = () => {
         onOpenImportModal={() => setImportModalOpen(true)}
         onOpenTransactionModal={() => {
           setEditingTransaction(null);
+          setInitialTransactionType('EXPENSE');
           setTransactionModalOpen(true);
         }}
         onOpenAiModal={() => setAiModalOpen(true)}

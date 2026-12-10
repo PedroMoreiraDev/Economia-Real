@@ -108,9 +108,13 @@ public class SuggestBudgetsWithAiUseCase {
             sumWeights += weight;
         }
 
-        // 4. Distribuir o limite monetário proporcionalmente garantindo soma exata
+        // 4. Distribuir o limite monetário proporcionalmente garantindo soma exata e valores estritamente positivos
         List<CategoryBudgetSuggestionDto> suggestions = new ArrayList<>();
         BigDecimal allocatedTotal = BigDecimal.ZERO;
+        BigDecimal tenReais = new BigDecimal("10.00");
+        BigDecimal oneCent = new BigDecimal("0.01");
+        boolean canApplyTenFloor = normalizedGlobalLimit.compareTo(
+                tenReais.multiply(BigDecimal.valueOf(activeCategories.size() + 1L))) > 0;
 
         for (int i = 0; i < activeCategories.size(); i++) {
             Category cat = activeCategories.get(i);
@@ -124,9 +128,12 @@ public class SuggestBudgetsWithAiUseCase {
                     .multiply(BigDecimal.valueOf(normalizedProportion))
                     .setScale(2, RoundingMode.HALF_EVEN);
 
-            // Garante pelo menos R$ 10 se a categoria for ativa
-            if (limitForCat.compareTo(new BigDecimal("10.00")) < 0 && normalizedGlobalLimit.compareTo(new BigDecimal("100.00")) > 0) {
-                limitForCat = new BigDecimal("10.00");
+            // Só aplica piso de R$ 10 quando há folga matemática para todas as categorias sem estourar o teto global
+            if (canApplyTenFloor && limitForCat.compareTo(tenReais) < 0) {
+                limitForCat = tenReais;
+            }
+            if (limitForCat.compareTo(BigDecimal.ZERO) < 0) {
+                limitForCat = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
             }
 
             allocatedTotal = allocatedTotal.add(limitForCat);
@@ -146,24 +153,48 @@ public class SuggestBudgetsWithAiUseCase {
             ));
         }
 
-        // 5. Alocar resíduo de centavos na primeira categoria para soma exata bater com o teto global
-        BigDecimal difference = normalizedGlobalLimit.subtract(allocatedTotal);
-        if (difference.compareTo(BigDecimal.ZERO) != 0 && !suggestions.isEmpty()) {
-            CategoryBudgetSuggestionDto first = suggestions.get(0);
-            BigDecimal adjustedLimit = first.suggestedLimit().add(difference).setScale(2, RoundingMode.HALF_EVEN);
+        // Ordena pelo maior teto sugerido antes de absorver o resíduo, garantindo que nenhuma categoria fique negativa
+        suggestions.sort(Comparator.comparing(CategoryBudgetSuggestionDto::suggestedLimit).reversed());
+
+        // 5. Alocar resíduo de centavos nas maiores categorias para soma exata bater com o teto global sem gerar valores negativos
+        BigDecimal difference = normalizedGlobalLimit.subtract(allocatedTotal).setScale(2, RoundingMode.HALF_EVEN);
+        if (difference.compareTo(BigDecimal.ZERO) > 0 && !suggestions.isEmpty()) {
+            CategoryBudgetSuggestionDto top = suggestions.get(0);
             suggestions.set(0, new CategoryBudgetSuggestionDto(
-                    first.categoryId(),
-                    first.categoryName(),
-                    first.icon(),
-                    first.colorHex(),
-                    adjustedLimit,
-                    first.currentExpense(),
-                    first.percentageOfTotal(),
-                    first.recommendationReason()
+                    top.categoryId(),
+                    top.categoryName(),
+                    top.icon(),
+                    top.colorHex(),
+                    top.suggestedLimit().add(difference).setScale(2, RoundingMode.HALF_EVEN),
+                    top.currentExpense(),
+                    top.percentageOfTotal(),
+                    top.recommendationReason()
             ));
+        } else if (difference.compareTo(BigDecimal.ZERO) < 0 && !suggestions.isEmpty()) {
+            BigDecimal toSubtract = difference.abs();
+            for (int i = 0; i < suggestions.size() && toSubtract.compareTo(BigDecimal.ZERO) > 0; i++) {
+                CategoryBudgetSuggestionDto item = suggestions.get(i);
+                BigDecimal maxReducible = item.suggestedLimit().subtract(oneCent).max(BigDecimal.ZERO);
+                if (maxReducible.compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
+                BigDecimal reduction = maxReducible.min(toSubtract);
+                BigDecimal adjusted = item.suggestedLimit().subtract(reduction).setScale(2, RoundingMode.HALF_EVEN);
+                suggestions.set(i, new CategoryBudgetSuggestionDto(
+                        item.categoryId(),
+                        item.categoryName(),
+                        item.icon(),
+                        item.colorHex(),
+                        adjusted,
+                        item.currentExpense(),
+                        item.percentageOfTotal(),
+                        item.recommendationReason()
+                ));
+                toSubtract = toSubtract.subtract(reduction).setScale(2, RoundingMode.HALF_EVEN);
+            }
         }
 
-        // Ordenar as sugestões pelo maior teto sugerido
+        // Reordena após ajuste de resíduo
         suggestions.sort(Comparator.comparing(CategoryBudgetSuggestionDto::suggestedLimit).reversed());
 
         String aiInsight = String.format(

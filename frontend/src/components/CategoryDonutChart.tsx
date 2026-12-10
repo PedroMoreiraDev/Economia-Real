@@ -1,9 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  PieChart, 
-  Sparkles, 
-  ArrowLeft, 
-  Layers, 
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  PieChart,
+  Sparkles,
+  ArrowLeft,
+  Layers,
   Receipt
 } from 'lucide-react';
 import { CategoryDistributionItem } from '../types/analytics';
@@ -57,7 +57,7 @@ function describeDonutSlice(
     const y1Out = cy + rOut * Math.sin(startAngle);
     const xMidOut = cx + rOut * Math.cos(midAngle);
     const yMidOut = cy + rOut * Math.sin(midAngle);
-    
+
     const x1In = cx + rIn * Math.cos(startAngle);
     const y1In = cy + rIn * Math.sin(startAngle);
     const xMidIn = cx + rIn * Math.cos(midAngle);
@@ -95,6 +95,13 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
   const [selectedCategoryName, setSelectedCategoryName] = useState<string | null>(null);
   const [hoveredCategoryName, setHoveredCategoryName] = useState<string | null>(null);
 
+  // Limpa categoria selecionada caso ela não exista mais na distribuição do novo mês
+  useEffect(() => {
+    if (selectedCategoryName && !distribution.some((d) => d.categoryName === selectedCategoryName)) {
+      setSelectedCategoryName(null);
+    }
+  }, [distribution, selectedCategoryName]);
+
   const totalExpense = useMemo(() => {
     return distribution.reduce((sum, item) => sum + (item.totalAmount || 0), 0);
   }, [distribution]);
@@ -111,8 +118,8 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
 
   // Transações detalhadas da categoria ativa para o Drilldown
   const drilldownTransactions = useMemo(() => {
-    const focusCategory = selectedCategoryName 
-      ? distribution.find(d => d.categoryName === selectedCategoryName) 
+    const focusCategory = selectedCategoryName
+      ? distribution.find(d => d.categoryName === selectedCategoryName)
       : activeCategory;
 
     if (!focusCategory) return [];
@@ -154,9 +161,10 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
     const isHovered = hoveredCategoryName === item.categoryName;
     const isFocused = isSelected || isHovered;
 
-    // Respiro limpo entre fatias
-    const effectiveStartAngle = count > 1 ? startAngle + padAngle / 2 : startAngle;
-    const effectiveEndAngle = count > 1 ? endAngle - padAngle / 2 : endAngle;
+    // Respiro limpo entre fatias, limitado a 40% do ângulo da fatia para evitar inversão em fatias < 0,72%
+    const safePad = count > 1 ? Math.min(padAngle, sliceAngle * 0.4) : 0;
+    const effectiveStartAngle = count > 1 ? startAngle + safePad / 2 : startAngle;
+    const effectiveEndAngle = count > 1 ? endAngle - safePad / 2 : endAngle;
 
     // Raio expandido suavemente para a fatia em foco
     const rOut = isFocused ? activeROut : defaultROut;
@@ -249,8 +257,8 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
                   strokeWidth="1"
                   className="cursor-pointer transition-all duration-200 hover:brightness-105"
                   style={{
-                    filter: slice.isFocused 
-                      ? `drop-shadow(0 4px 10px ${slice.color}80)` 
+                    filter: slice.isFocused
+                      ? `drop-shadow(0 4px 10px ${slice.color}80)`
                       : 'none',
                     opacity: activeCategory && !slice.isFocused ? 0.45 : 1,
                   }}
@@ -266,7 +274,7 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
             </svg>
 
             {/* Núcleo Central de Finanças */}
-            <div 
+            <div
               className="absolute inset-[82px] rounded-full bg-white/95 dark:bg-[#102D25]/95 border border-[#1C4939]/15 dark:border-[#214E3E] shadow-sm backdrop-blur-xs flex flex-col items-center justify-center text-center p-2.5 pointer-events-none transition-all duration-200"
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-[#526B61] dark:text-[#9AB3A8] line-clamp-1 max-w-[110px]">
@@ -414,11 +422,10 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
                       onMouseEnter={() => setHoveredCategoryName(cat.categoryName)}
                       onMouseLeave={() => setHoveredCategoryName(null)}
                       onClick={() => setSelectedCategoryName(cat.categoryName)}
-                      className={`group cursor-pointer p-3 rounded-xl border transition-all duration-150 ${
-                        isHovered
+                      className={`group cursor-pointer p-3 rounded-xl border transition-all duration-150 ${isHovered
                           ? 'bg-white dark:bg-[#16382E] border-[#1C4939] shadow-xs'
                           : 'bg-white/70 dark:bg-[#102D25]/70 border-[#1C4939]/10 dark:border-[#214E3E] hover:border-[#1C4939]/30'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2.5 min-w-0 pr-2">
@@ -461,4 +468,5 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
       </div>
     </div>
   );
+};);
 };

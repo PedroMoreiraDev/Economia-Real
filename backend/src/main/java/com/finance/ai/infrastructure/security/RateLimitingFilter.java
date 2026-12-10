@@ -136,9 +136,23 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (isFromTrustedProxy) {
             String xForwardedFor = request.getHeader("X-Forwarded-For");
             if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-                String firstIp = xForwardedFor.split(",")[0].trim();
-                if (firstIp.length() <= 45 && IP_PATTERN.matcher(firstIp).matches()) {
-                    return firstIp;
+                // Percorre da direita para a esquerda para obter o primeiro IP não-confiável inserido pelo proxy,
+                // impedindo bypass de rate-limit via forjamento do primeiro IP no cabeçalho pelo cliente.
+                String[] ips = xForwardedFor.split(",");
+                String fallbackValidIp = null;
+                for (int i = ips.length - 1; i >= 0; i--) {
+                    String candidate = ips[i].trim();
+                    if (candidate.length() <= 45 && IP_PATTERN.matcher(candidate).matches()) {
+                        if (fallbackValidIp == null) {
+                            fallbackValidIp = candidate;
+                        }
+                        if (!isTrustedProxy(candidate)) {
+                            return candidate;
+                        }
+                    }
+                }
+                if (fallbackValidIp != null) {
+                    return fallbackValidIp;
                 }
             }
             String xRealIp = request.getHeader("X-Real-IP");
@@ -161,7 +175,21 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if ("127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
             return true;
         }
-        // Redes privadas locais comuns para Docker/Kubernetes e Proxies reversos Nginx
-        return ip.startsWith("10.") || ip.startsWith("172.") || ip.startsWith("192.168.");
+        // Redes privadas RFC 1918: 10.0.0.0/8, 192.168.0.0/16 e 172.16.0.0/12 (172.16..172.31)
+        if (ip.startsWith("10.") || ip.startsWith("192.168.")) {
+            return true;
+        }
+        if (ip.startsWith("172.")) {
+            String[] octets = ip.split("\\.");
+            if (octets.length == 4) {
+                try {
+                    int second = Integer.parseInt(octets[1]);
+                    return second >= 16 && second <= 31;
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 }

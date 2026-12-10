@@ -49,10 +49,11 @@ public class CreateTransactionUseCase {
                     .orElseThrow(() -> new IllegalArgumentException("Conta de origem não encontrada ou não pertence ao usuário."));
         }
 
-        if (type == TransactionType.TRANSFER && destinationAccountId != null) {
+        if (destinationAccountId != null) {
             accountRepository.findByIdAndUserId(destinationAccountId, userId)
                     .orElseThrow(() -> new IllegalArgumentException("Conta de destino não encontrada ou não pertence ao usuário."));
         }
+        UUID effectiveDestinationAccountId = (type == TransactionType.TRANSFER) ? destinationAccountId : null;
 
         // Prevenção contra IDOR: validação de pertencimento da categoria ao usuário
         if (categoryId != null && categoryRepository != null) {
@@ -86,7 +87,7 @@ public class CreateTransactionUseCase {
                 settlementDate,
                 description,
                 accountId,
-                destinationAccountId,
+                effectiveDestinationAccountId,
                 categoryId,
                 firstNotes
         );
@@ -124,7 +125,7 @@ public class CreateTransactionUseCase {
                         futureSettlementDate,
                         description,
                         accountId,
-                        destinationAccountId,
+                        effectiveDestinationAccountId,
                         categoryId,
                         futureNotes
                 );

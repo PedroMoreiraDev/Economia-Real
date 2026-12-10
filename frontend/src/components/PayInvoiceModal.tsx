@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DollarSign, X, AlertCircle } from 'lucide-react';
 import { CreditCardInvoice, PayInvoicePayload } from '../types/card';
 import { Account } from '../types/financial';
@@ -28,6 +28,15 @@ export const PayInvoiceModal: React.FC<PayInvoiceModalProps> = ({
   const [paymentAmount, setPaymentAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && invoice) {
+      setError(null);
+      setPaymentAmount('');
+      setAccountId(accounts.length > 0 ? accounts[0].id : '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, invoice?.id]);
 
   if (!isOpen || !invoice) return null;
 

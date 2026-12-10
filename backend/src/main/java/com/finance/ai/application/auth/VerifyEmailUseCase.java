@@ -19,7 +19,7 @@ public class VerifyEmailUseCase {
         this.tokenProvider = tokenProvider;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {IllegalArgumentException.class, IllegalStateException.class})
     public AuthResult execute(String email, String code) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("E-mail é obrigatório.");
@@ -32,7 +32,17 @@ public class VerifyEmailUseCase {
         var user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o e-mail informado."));
 
-        user.verifyEmail(code);
+        if (user.isEmailVerified()) {
+            throw new IllegalStateException("Esta conta já foi verificada. Faça login utilizando seu e-mail e senha.");
+        }
+
+        try {
+            user.verifyEmail(code);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            userRepository.save(user);
+            throw e;
+        }
+
         var updated = userRepository.save(user);
 
         var token = tokenProvider.generateAccessToken(updated.getId(), updated.getEmail());

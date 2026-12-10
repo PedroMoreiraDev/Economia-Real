@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   FileText,
@@ -24,6 +24,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   initialTab = 'privacy'
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -70,11 +76,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         <div className="flex border-b border-[#D5CFC0] dark:border-[#214E3E] bg-[#EFECE3] dark:bg-[#14352B] px-5 sm:px-6 pt-3 gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('privacy')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${
-              activeTab === 'privacy'
+            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${activeTab === 'privacy'
                 ? 'border-[#1C4939] dark:border-[#D4A94F] text-[#102D25] dark:text-[#D4A94F]'
                 : 'border-transparent text-[#526B61] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
-            }`}
+              }`}
           >
             <Lock className="h-4 w-4" />
             Política de Privacidade (LGPD)
@@ -82,11 +87,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
           <button
             onClick={() => setActiveTab('terms')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${
-              activeTab === 'terms'
+            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${activeTab === 'terms'
                 ? 'border-[#1C4939] dark:border-[#D4A94F] text-[#102D25] dark:text-[#D4A94F]'
                 : 'border-transparent text-[#526B61] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
-            }`}
+              }`}
           >
             <FileText className="h-4 w-4" />
             Termos de Uso
@@ -94,11 +98,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
           <button
             onClick={() => setActiveTab('security')}
-            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${
-              activeTab === 'security'
+            className={`flex items-center gap-2 pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-all whitespace-nowrap ${activeTab === 'security'
                 ? 'border-[#1C4939] dark:border-[#D4A94F] text-[#102D25] dark:text-[#D4A94F]'
                 : 'border-transparent text-[#526B61] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
-            }`}
+              }`}
           >
             <Server className="h-4 w-4" />
             Segurança & I.A Determinística
@@ -296,5 +299,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+    </div >
   );
 };

@@ -41,4 +41,8 @@ interface TransactionSpringDataRepository extends JpaRepository<TransactionJpaEn
     Optional<TransactionJpaEntity> findByIdAndUserId(UUID id, UUID userId);
 
     void deleteByIdAndUserId(UUID id, UUID userId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM TransactionJpaEntity t WHERE t.userId = :userId")
+    void deleteAllByUserId(@Param("userId") UUID userId);
 }

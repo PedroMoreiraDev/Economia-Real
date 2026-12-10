@@ -101,17 +101,18 @@ public class NaturalLanguageRuleParser {
     }
 
     private BigDecimal extractAmount(String text) {
-        // 1. Padrão para valores falados compostos (ex: "49 reais e 19 centavos", "49 e 19")
+        // 1. Padrão para valores falados compostos (ex: "49 reais e 5 centavos" -> 49.05, "49 e 50" -> 49.50)
         Pattern compoundPattern = Pattern.compile(
-                "\\b(\\d{1,6})\\s*(?:reais)?\\s*e\\s*(\\d{1,2})(?:\\s*centavos)?\\b",
+                "\\b(\\d{1,3}(?:\\.\\d{3})+|\\d{1,6})\\s*(?:reais)?\\s*e\\s*(\\d{1,2})(\\s*centavos)?\\b",
                 Pattern.CASE_INSENSITIVE
         );
         Matcher compoundMatcher = compoundPattern.matcher(text);
         if (compoundMatcher.find()) {
-            String intPart = compoundMatcher.group(1);
+            String intPart = compoundMatcher.group(1).replace(".", "");
             String decPart = compoundMatcher.group(2);
+            boolean explicitCentavos = compoundMatcher.group(3) != null;
             if (decPart.length() == 1) {
-                decPart = decPart + "0";
+                decPart = explicitCentavos ? ("0" + decPart) : (decPart + "0");
             }
             try {
                 return new BigDecimal(intPart + "." + decPart).setScale(2, RoundingMode.HALF_EVEN);
@@ -119,34 +120,61 @@ public class NaturalLanguageRuleParser {
             }
         }
 
-        // 2. Padrão específico para "X reais", "R$ X" ou número decimal padrão (ex: "49,19" ou "49.19")
-        Pattern pattern = Pattern.compile("(?:r\\$\\s*|\\b)(\\d{1,6}(?:[.,]\\d{1,2})?)\\s*(?:reais|conto|pila|mangos)?\\b");
+        // 2. Padrão específico para "R$ 1.200,50", "1.200 reais", "49,19" ou "49.19"
+        Pattern pattern = Pattern.compile(
+                "(r\\$\\s*)?(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,6}(?:[.,]\\d{1,2})?)(\\s*(?:reais|real|conto|contos|pila|mangos))?\\b",
+                Pattern.CASE_INSENSITIVE
+        );
         Matcher matcher = pattern.matcher(text);
 
-        BigDecimal foundAmount = null;
+        BigDecimal explicitMoneyAmount = null;
+        BigDecimal fallbackAmount = null;
         while (matcher.find()) {
-            String rawVal = matcher.group(1);
+            String currencyPrefix = matcher.group(1);
+            String rawVal = matcher.group(2);
+            String currencySuffix = matcher.group(3);
             if (rawVal == null || rawVal.isBlank()) continue;
 
-            // Se for dia do mês isolado (ex: "dia 15"), não confundir com valor caso haja contexto
+            // Se for dia do mês isolado (ex: "dia 15") ou parte de data (ex: "15/03") ou "final 1234", ignorar
             int start = matcher.start();
+            int end = matcher.end();
             if (start >= 4) {
-                String prefix = text.substring(Math.max(0, start - 4), start).trim();
-                if (prefix.equalsIgnoreCase("dia")) {
+                String prefix = text.substring(Math.max(0, start - 6), start).trim().toLowerCase(Locale.ROOT);
+                if (prefix.endsWith("dia") || prefix.endsWith("final") || prefix.endsWith("/")) {
                     continue;
                 }
             }
+            if (end < text.length() && text.charAt(end) == '/') {
+                continue;
+            }
 
             try {
-                String normalized = rawVal.replace(',', '.');
+                String normalized;
+                if (rawVal.contains(".") && rawVal.contains(",")) {
+                    if (rawVal.lastIndexOf(',') > rawVal.lastIndexOf('.')) {
+                        normalized = rawVal.replace(".", "").replace(",", ".");
+                    } else {
+                        normalized = rawVal.replace(",", "");
+                    }
+                } else if (rawVal.matches("\\d{1,3}(?:\\.\\d{3})+")) {
+                    normalized = rawVal.replace(".", "");
+                } else {
+                    normalized = rawVal.replace(',', '.');
+                }
                 BigDecimal candidate = new BigDecimal(normalized).setScale(2, RoundingMode.HALF_EVEN);
                 if (candidate.compareTo(BigDecimal.ZERO) > 0) {
-                    foundAmount = candidate;
+                    boolean hasExplicitMoneyMarker = (currencyPrefix != null && !currencyPrefix.isBlank())
+                            || (currencySuffix != null && !currencySuffix.isBlank());
+                    if (hasExplicitMoneyMarker) {
+                        explicitMoneyAmount = candidate;
+                    } else if (fallbackAmount == null) {
+                        fallbackAmount = candidate;
+                    }
                 }
             } catch (Exception ignored) {
             }
         }
-        return foundAmount;
+        return explicitMoneyAmount != null ? explicitMoneyAmount : fallbackAmount;
     }
 
     private LocalDate extractDate(String text) {

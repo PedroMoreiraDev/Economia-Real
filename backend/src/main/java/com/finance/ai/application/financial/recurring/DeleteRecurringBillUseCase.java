@@ -24,9 +24,15 @@ public class DeleteRecurringBillUseCase {
         var existing = recurringBillRepository.findByIdAndUserId(billId, authenticatedUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Despesa recorrente não encontrada ou não pertence ao usuário."));
 
-        // Remove todas as movimentações geradas por esta despesa fixa no extrato (mês atual e meses futuros)
+        // Remove apenas movimentações do mês atual e futuras, preservando o histórico de meses passados já pagos
         String prefix = "RECURRING_BILL:" + existing.getId();
-        transactionRepository.deleteAllByUserIdAndNotesStartingWith(authenticatedUserId, prefix);
+        var firstDayOfCurrentMonth = java.time.LocalDate.now().withDayOfMonth(1);
+        var linkedTransactions = transactionRepository.findAllByUserIdAndNotesStartingWith(authenticatedUserId, prefix);
+        for (var tx : linkedTransactions) {
+            if (!tx.getAccrualDate().isBefore(firstDayOfCurrentMonth)) {
+                transactionRepository.deleteByIdAndUserId(tx.getId(), authenticatedUserId);
+            }
+        }
 
         // Remove o registro da despesa fixa
         recurringBillRepository.deleteByIdAndUserId(existing.getId(), authenticatedUserId);

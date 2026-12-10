@@ -26,4 +26,8 @@ public interface TransactionRepository {
     Transaction save(Transaction transaction);
     void deleteByIdAndUserId(UUID id, UUID userId);
     void deleteAllByUserIdAndNotesStartingWith(UUID userId, String notesPrefix);
+
+    default void deleteAllByUserId(UUID userId) {
+        // Implementado pelo adaptador de persistência para exclusão completa (LGPD)
+    }
 }

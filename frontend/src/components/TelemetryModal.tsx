@@ -44,9 +44,12 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({ isOpen, onClose 
   const generatedUrl = `${currentOrigin}/?utm_source=${encodeURIComponent(utmSource.trim().toLowerCase())}&utm_medium=${encodeURIComponent(utmMedium.trim().toLowerCase())}&utm_campaign=${encodeURIComponent(utmCampaign.trim().toLowerCase())}`;
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(generatedUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
+    navigator.clipboard?.writeText(generatedUrl)
+      .then(() => {
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2500);
+      })
+      .catch(() => {});
   };
 
   return (

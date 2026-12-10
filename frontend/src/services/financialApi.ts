@@ -10,7 +10,7 @@ import {
   TransactionDateMode
 } from '../types/financial';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 function authHeaders(token: string) {
   return {
@@ -22,6 +22,7 @@ function authHeaders(token: string) {
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na API: ${res.status}`;
     try {
       const body = await res.json();
@@ -119,6 +120,7 @@ export async function deleteTransactionApi(
     headers: authHeaders(token),
   });
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na API: ${res.status}`;
     try {
       const body = await res.json();
@@ -163,6 +165,7 @@ export async function deleteBatchTransactionsApi(token: string, ids: string[]): 
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao excluir movimentações em lote.';
     try {
       const body = await res.json();

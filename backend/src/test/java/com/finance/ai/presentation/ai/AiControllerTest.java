@@ -119,11 +119,16 @@ class AiControllerTest {
     void shouldExtractAudioSuccessfully() throws Exception {
         mockAuthentication();
 
+        // Cabeçalho WebM/Matroska válido (1A 45 DF A3)
+        byte[] validWebmBytes = new byte[] {
+                0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x1F, 0x42, (byte) 0x86, (byte) 0x81, 0x01
+        };
         MockMultipartFile audioFile = new MockMultipartFile(
                 "file",
                 "audio.webm",
                 "audio/webm",
-                "conteudo_de_audio_binario".getBytes()
+                validWebmBytes
         );
 
         ExtractedTransaction extracted = new ExtractedTransaction(

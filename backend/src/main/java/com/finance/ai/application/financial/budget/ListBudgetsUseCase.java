@@ -47,6 +47,7 @@ public class ListBudgetsUseCase {
                 .collect(Collectors.groupingBy(Budget::getCategoryId));
 
         List<Budget> budgets = new ArrayList<>();
+        Set<UUID> inheritedBudgetIds = new HashSet<>();
         for (Map.Entry<UUID, List<Budget>> entry : byCategory.entrySet()) {
             List<Budget> catBudgets = entry.getValue();
 
@@ -66,16 +67,9 @@ public class ListBudgetsUseCase {
                 Budget referenceBudget = latestPast.orElse(null);
 
                 if (referenceBudget != null) {
-                    budgets.add(new Budget(
-                            referenceBudget.getId(),
-                            referenceBudget.getUserId(),
-                            referenceBudget.getCategoryId(),
-                            normalizedMonth,
-                            referenceBudget.getMonthlyLimit(),
-                            referenceBudget.getAlertThresholdPercentage(),
-                            referenceBudget.getCreatedAt(),
-                            referenceBudget.getUpdatedAt()
-                    ));
+                    // Preserva monthReference original e sinaliza inherited=true para evitar exclusão acidental de histórico
+                    budgets.add(referenceBudget);
+                    inheritedBudgetIds.add(referenceBudget.getId());
                 }
             }
         }
@@ -144,7 +138,8 @@ public class ListBudgetsUseCase {
                     Math.round(percentage * 10.0) / 10.0,
                     budget.getAlertThresholdPercentage(),
                     isWarning,
-                    isExceeded
+                    isExceeded,
+                    inheritedBudgetIds.contains(budget.getId())
             ));
 
             budgetedCategoryIds.add(budget.getCategoryId());

@@ -29,9 +29,34 @@ public class UpdateGlobalAlertThresholdUseCase {
         List<Budget> budgets = budgetRepository.findAllByUserIdAndMonthReference(userId, normalizedMonth);
         List<Budget> updated = new ArrayList<>();
 
-        for (Budget b : budgets) {
-            Budget newB = b.updateLimit(b.getMonthlyLimit(), newThreshold);
-            updated.add(budgetRepository.save(newB));
+        if (!budgets.isEmpty()) {
+            for (Budget b : budgets) {
+                Budget newB = b.updateLimit(b.getMonthlyLimit(), newThreshold);
+                updated.add(budgetRepository.save(newB));
+            }
+            return updated;
+        }
+
+        // Se o mês ainda herda metas de meses anteriores, materializa as metas herdadas neste mês com o novo alerta
+        List<Budget> allUserBudgets = budgetRepository.findAllByUserId(userId);
+        if (allUserBudgets != null && !allUserBudgets.isEmpty()) {
+            var byCategory = allUserBudgets.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(Budget::getCategoryId));
+            for (List<Budget> catBudgets : byCategory.values()) {
+                catBudgets.stream()
+                        .filter(b -> !b.getMonthReference().withDayOfMonth(1).isAfter(normalizedMonth))
+                        .max(java.util.Comparator.comparing(Budget::getMonthReference))
+                        .ifPresent(ref -> {
+                            Budget materialized = Budget.create(
+                                    userId,
+                                    ref.getCategoryId(),
+                                    normalizedMonth,
+                                    ref.getMonthlyLimit(),
+                                    newThreshold
+                            );
+                            updated.add(budgetRepository.save(materialized));
+                        });
+            }
         }
 
         return updated;

@@ -16,7 +16,10 @@ const COLD_START_TIMEOUT_MS = 45 * 1000; // 45 segundos para dar tempo do contai
 
 let lastPingTimestamp = 0;
 let isPingInProgress = false;
-let heartbeatIntervalId: any = null;
+let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null;
+let activityTimeoutId: ReturnType<typeof setTimeout> | null = null;
+let visibilityHandlerRef: (() => void) | null = null;
+let activityHandlerRef: (() => void) | null = null;
 let listenersAttached = false;
 
 /**
@@ -91,6 +94,7 @@ export function initBackendKeepAlive(): void {
 
   document.addEventListener('visibilitychange', handleVisibilityOrFocus);
   window.addEventListener('focus', handleVisibilityOrFocus);
+  visibilityHandlerRef = handleVisibilityOrFocus;
 
   // 4. Ao passar o mouse pela primeira vez após muito tempo fora
   let userActivityAttached = true;
@@ -103,13 +107,15 @@ export function initBackendKeepAlive(): void {
       window.removeEventListener('pointerdown', handleFirstActivity);
       userActivityAttached = false;
       // Reativa o listener de toque/clique a cada intervalo para economizar listeners
-      setTimeout(() => {
+      activityTimeoutId = setTimeout(() => {
+        if (!listenersAttached) return;
         window.addEventListener('pointerdown', handleFirstActivity, { once: true });
         userActivityAttached = true;
       }, MIN_REPING_THRESHOLD_MS);
     }
   };
 
+  activityHandlerRef = handleFirstActivity;
   window.addEventListener('pointerdown', handleFirstActivity, { once: true });
 }
 
@@ -117,8 +123,22 @@ export function initBackendKeepAlive(): void {
  * Finaliza o keep-alive (para uso em testes ou limpeza de ciclo de vida).
  */
 export function stopBackendKeepAlive(): void {
+  listenersAttached = false;
   if (heartbeatIntervalId) {
     clearInterval(heartbeatIntervalId);
     heartbeatIntervalId = null;
+  }
+  if (activityTimeoutId) {
+    clearTimeout(activityTimeoutId);
+    activityTimeoutId = null;
+  }
+  if (visibilityHandlerRef && typeof window !== 'undefined') {
+    document.removeEventListener('visibilitychange', visibilityHandlerRef);
+    window.removeEventListener('focus', visibilityHandlerRef);
+    visibilityHandlerRef = null;
+  }
+  if (activityHandlerRef && typeof window !== 'undefined') {
+    window.removeEventListener('pointerdown', activityHandlerRef);
+    activityHandlerRef = null;
   }
 }

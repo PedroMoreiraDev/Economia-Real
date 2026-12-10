@@ -29,6 +29,7 @@ public class PostgreSqlBudgetCategoryLockRepository implements BudgetCategoryLoc
     @Transactional
     public void replaceLocks(UUID userId, LocalDate monthReference, List<BudgetCategoryLock> locks) {
         repository.deleteAllByUserIdAndMonthReference(userId, monthReference);
+        repository.flush();
         if (locks != null && !locks.isEmpty()) {
             var entities = locks.stream()
                     .map(BudgetCategoryLockJpaEntity::fromDomain)

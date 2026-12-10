@@ -57,7 +57,8 @@ export const MonthlyWrappedModal: React.FC<MonthlyWrappedModalProps> = ({
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'Space') {
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        if (e.key === ' ') e.preventDefault();
         setCurrentSlide((prev) => Math.min(5, prev + 1));
       } else if (e.key === 'ArrowLeft') {
         setCurrentSlide((prev) => Math.max(0, prev - 1));
@@ -244,9 +245,12 @@ ${topCategories.length > 0 ? `🥇 Maior Gasto: ${topCategories[0].categoryName}
 
 Gerado pelo app Economia Real 🚀`;
 
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    navigator.clipboard?.writeText(text)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      })
+      .catch(() => {});
   };
 
   if (!isOpen) return null;

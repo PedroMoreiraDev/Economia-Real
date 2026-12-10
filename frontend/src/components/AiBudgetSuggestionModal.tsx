@@ -10,6 +10,7 @@ import {
 } from '../services/budgetApi';
 import { AiBudgetSuggestionResponse, CategoryBudgetSuggestion, CreateBudgetPayload, BudgetProgressDto } from '../types/budget';
 import { CurrencyInput } from './CurrencyInput';
+import { getLocalMonthIso } from '../utils/dateUtils';
 
 interface AiBudgetSuggestionModalProps {
   isOpen: boolean;
@@ -566,11 +567,11 @@ export const AiBudgetSuggestionModal: React.FC<AiBudgetSuggestionModalProps> = (
     const parsed = parseFloat(newLimitStr);
     const targetTotal = parseFloat(globalLimitInput) || 0;
 
-    // 2. Só rebalanceia se for um número válido não negativo
+    // 2. Só rebalanceia se for um número válido não negativo (persiste na nuvem apenas no onBlur/Aplicar, evitando storm de PUT a cada tecla)
     if (!isNaN(parsed) && parsed >= 0 && targetTotal > 0) {
       const manualMap = loadManualLocks(user?.id, monthReference);
       manualMap.set(categoryId, parsed);
-      saveManualLocks(user?.id, monthReference, manualMap, token);
+      saveManualLocks(user?.id, monthReference, manualMap);
 
       const rebalanced = rebalanceCategoryBudgetsWithLocks(
         editableSuggestions,
@@ -643,23 +644,29 @@ export const AiBudgetSuggestionModal: React.FC<AiBudgetSuggestionModalProps> = (
     setSaving(true);
     setError(null);
     try {
-      // Garante que o valor de categoryInputs se reflita em finalSuggestions
-      const finalSuggestions = editableSuggestions.map((item) => {
-        if (customizedCategoryIds.has(item.categoryId)) {
-          const str = categoryInputs[item.categoryId];
-          const parsed = str !== undefined ? parseFloat(str) : NaN;
-          if (!isNaN(parsed) && parsed >= 0) {
-            return {
-              ...item,
-              suggestedLimit: parsed,
-            };
+      // Garante que qualquer valor digitado ainda sem blur seja rebalanceado dentro do teto global antes de salvar
+      const targetTotal = parseFloat(globalLimitInput) || 0;
+      let finalSuggestions = [...editableSuggestions];
+      if (targetTotal > 0) {
+        for (const item of editableSuggestions) {
+          if (customizedCategoryIds.has(item.categoryId)) {
+            const str = categoryInputs[item.categoryId];
+            const parsed = str !== undefined ? parseFloat(str) : NaN;
+            if (!isNaN(parsed) && parsed >= 0 && Math.abs(parsed - item.suggestedLimit) > 0.001) {
+              finalSuggestions = rebalanceCategoryBudgetsWithLocks(
+                finalSuggestions,
+                targetTotal,
+                item.categoryId,
+                parsed,
+                customizedCategoryIds
+              );
+            }
           }
         }
-        return item;
-      });
+      }
 
       const parsedGlobalLimit = parseFloat(globalLimitInput);
-      const targetMonthRef = monthReference || `${new Date().toISOString().slice(0, 7)}-01`;
+      const targetMonthRef = monthReference || `${getLocalMonthIso()}-01`;
       const globalAlertThreshold = getStoredGlobalAlertThreshold(user?.id);
 
       const requests: CreateBudgetPayload[] = finalSuggestions.map((s) => ({

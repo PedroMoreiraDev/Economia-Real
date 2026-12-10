@@ -57,6 +57,9 @@ public class CreditCardInvoice {
     }
 
     public void registerPayment(BigDecimal paymentAmount, Instant paymentInstant) {
+        if (this.status == InvoiceStatus.PAID) {
+            throw new IllegalStateException("Esta fatura já foi paga e não pode ser liquidada novamente.");
+        }
         if (paymentAmount == null || paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Valor do pagamento da fatura deve ser maior que zero.");
         }

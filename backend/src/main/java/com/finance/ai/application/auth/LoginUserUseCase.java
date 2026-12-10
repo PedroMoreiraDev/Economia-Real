@@ -32,7 +32,8 @@ public class LoginUserUseCase {
 
     @Transactional(readOnly = true)
     public AuthResult execute(String email, String rawPassword, String captchaToken, String captchaAnswer) {
-        if (captchaService != null && captchaToken != null && !captchaToken.isBlank()) {
+        if (captchaService != null &&
+                ((captchaToken != null && !captchaToken.isBlank()) || (captchaAnswer != null && !captchaAnswer.isBlank()))) {
             captchaService.validateCaptcha(captchaToken, captchaAnswer);
         }
 

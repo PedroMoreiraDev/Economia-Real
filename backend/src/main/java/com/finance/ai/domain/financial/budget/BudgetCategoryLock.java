@@ -47,6 +47,9 @@ public class BudgetCategoryLock {
 
     private static BigDecimal validateAmount(BigDecimal amount) {
         if (amount == null) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
+        if (amount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("O valor travado do orçamento não pode ser negativo.");
+        }
         return amount.setScale(2, RoundingMode.HALF_EVEN);
     }
 

@@ -98,10 +98,12 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Quando o usuário seleciona uma categoria, se já houver orçamento, pré-preenche o limite
+  const configuredBudgets = existingBudgets.filter((b) => Boolean(b.id) && b.monthlyLimit > 0);
+
+  // Quando o usuário seleciona uma categoria, se já houver orçamento cadastrado, pré-preenche o limite
   const handleCategoryChange = (catId: string) => {
     setCategoryId(catId);
-    const existing = existingBudgets.find(b => b.categoryId === catId);
+    const existing = configuredBudgets.find(b => b.categoryId === catId);
     if (existing) {
       setMonthlyLimit(existing.monthlyLimit.toString());
     } else {
@@ -170,7 +172,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
     }
   };
 
-  const selectedBudget = existingBudgets.find(b => b.categoryId === categoryId);
+  const selectedBudget = configuredBudgets.find(b => b.categoryId === categoryId);
   const selectedCategory = categories.find(c => c.id === categoryId);
   const isCategorySelected = Boolean(categoryId);
 
@@ -344,8 +346,8 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
                 {/* Divisória com contagem de categorias */}
                 <div className="flex items-center justify-between px-2 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400 border-t border-slate-100 dark:border-[#214E3E] mt-1">
                   <span>Categorias ({filteredCategories.length})</span>
-                  {existingBudgets.length > 0 && (
-                    <span className="text-emerald-600 dark:text-emerald-400">{existingBudgets.length} com meta</span>
+                  {configuredBudgets.length > 0 && (
+                    <span className="text-emerald-600 dark:text-emerald-400">{configuredBudgets.length} com meta</span>
                   )}
                 </div>
 
@@ -354,7 +356,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
                   {filteredCategories.length > 0 ? (
                     filteredCategories.map((cat) => {
                       const isSelected = categoryId === cat.id;
-                      const existing = existingBudgets.find((b) => b.categoryId === cat.id);
+                      const existing = configuredBudgets.find((b) => b.categoryId === cat.id);
 
                       return (
                         <button
@@ -437,7 +439,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
 
           {/* Ações */}
           <div className="flex items-center gap-3 pt-4 border-t-2 border-slate-100 dark:border-slate-800">
-            {selectedBudget && (
+            {selectedBudget && selectedBudget.id && !selectedBudget.inherited && (
               <button
                 type="button"
                 onClick={() => handleDelete(selectedBudget.id)}

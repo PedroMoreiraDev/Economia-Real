@@ -86,14 +86,15 @@ public class CaptchaService {
         return new CaptchaChallenge(challengeId, imageBase64, token);
     }
 
+    private static final int MAX_CONSUMED_ENTRIES = 5000;
+    private static final long MAX_TTL_SECONDS = 600L;
+
     private final java.util.concurrent.ConcurrentHashMap<String, Long> consumedChallengeIds = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public static final String INSTANT_SALT = "economia-real-anti-bot-2026";
-
     /**
-     * Valida a resposta do usuário contra o token criptográfico.
-     * Suporta tokens assinados pelo backend e tokens instantâneos para exibição imediata em 0ms no frontend.
-     * Implementa proteção anti-replay (queima de token de uso único) e comparação em tempo constante.
+     * Valida a resposta do usuário contra o token criptográfico assinado com HMAC-SHA256 pelo servidor.
+     * Implementa verificação de assinatura antes de qualquer estado em memória, proteção anti-replay
+     * (queima de token de uso único) e comparação em tempo constante.
      */
     public void validateCaptcha(String token, String userAnswer) {
         if (token == null || token.isBlank()) {
@@ -109,35 +110,8 @@ public class CaptchaService {
             String payloadStr = new String(decoded, StandardCharsets.UTF_8);
             String[] parts = payloadStr.split(":");
 
-            long nowEpochSec = Instant.now().getEpochSecond();
-            String cleanInput = userAnswer.trim().replaceAll("\\s+", "").toUpperCase();
-
-            // 1. Suporte a Desafio Instantâneo (Exibição imediata em 0ms no cliente)
-            if (parts.length == 4 && "instant".equals(parts[0])) {
-                String challengeId = parts[1];
-                String expectedAnswerHash = parts[2];
-                long expiresAt = Long.parseLong(parts[3]);
-
-                if (nowEpochSec > expiresAt) {
-                    throw new IllegalArgumentException("O código da imagem expirou. Clique para gerar uma nova imagem.");
-                }
-
-                cleanupExpiredChallenges(nowEpochSec);
-                Long previouslyConsumed = consumedChallengeIds.putIfAbsent(challengeId, expiresAt);
-                if (previouslyConsumed != null) {
-                    throw new IllegalArgumentException("Este código de verificação já foi utilizado. Solicite uma nova imagem de segurança.");
-                }
-
-                String computedAnswerHash = hashInstantAnswer(challengeId, cleanInput);
-                if (!MessageDigest.isEqual(expectedAnswerHash.getBytes(StandardCharsets.UTF_8), computedAnswerHash.getBytes(StandardCharsets.UTF_8))) {
-                    throw new IllegalArgumentException("Código de segurança incorreto. Observe a imagem e tente novamente.");
-                }
-                return;
-            }
-
-            // 2. Desafio emitido pelo endpoint /auth/captcha do backend
-            if (parts.length != 4) {
-                throw new IllegalArgumentException("Token de verificação inválido.");
+            if (parts.length != 4 || "instant".equals(parts[0])) {
+                throw new IllegalArgumentException("Token de verificação inválido. Recarregue a imagem de segurança.");
             }
 
             String challengeId = parts[0];
@@ -145,27 +119,39 @@ public class CaptchaService {
             long expiresAt = Long.parseLong(parts[2]);
             String providedSignature = parts[3];
 
+            // 1. Verifica assinatura HMAC-SHA256 ANTES de gravar qualquer estado em memória (evita DoS de heap)
+            String expectedPayload = challengeId + ":" + expectedAnswerHash + ":" + expiresAt;
+            String computedSignature = sign(expectedPayload);
+
+            if (!MessageDigest.isEqual(
+                    computedSignature.getBytes(StandardCharsets.UTF_8),
+                    providedSignature.getBytes(StandardCharsets.UTF_8))) {
+                throw new IllegalArgumentException("Token de verificação violado ou inválido.");
+            }
+
+            // 2. Valida janela de expiração (rejeita expirados e timestamps anômalos)
+            long nowEpochSec = Instant.now().getEpochSecond();
             if (nowEpochSec > expiresAt) {
                 throw new IllegalArgumentException("O código da imagem expirou. Clique para gerar uma nova imagem.");
             }
+            if (expiresAt > nowEpochSec + MAX_TTL_SECONDS) {
+                throw new IllegalArgumentException("Token de verificação inválido.");
+            }
 
-            // Proteção Anti-Replay: cada challengeId só pode ser submetido uma única vez
+            // 3. Proteção Anti-Replay: cada challengeId válido só pode ser submetido uma única vez
             cleanupExpiredChallenges(nowEpochSec);
             Long previouslyConsumed = consumedChallengeIds.putIfAbsent(challengeId, expiresAt);
             if (previouslyConsumed != null) {
                 throw new IllegalArgumentException("Este código de verificação já foi utilizado. Solicite uma nova imagem de segurança.");
             }
 
-            String expectedPayload = challengeId + ":" + expectedAnswerHash + ":" + expiresAt;
-            String computedSignature = sign(expectedPayload);
-
-            if (!MessageDigest.isEqual(computedSignature.getBytes(StandardCharsets.UTF_8), providedSignature.getBytes(StandardCharsets.UTF_8))) {
-                throw new IllegalArgumentException("Token de verificação violado ou inválido.");
-            }
-
+            // 4. Valida a resposta em tempo constante
+            String cleanInput = userAnswer.trim().replaceAll("\\s+", "").toUpperCase();
             String computedAnswerHash = hashAnswer(challengeId, cleanInput);
 
-            if (!MessageDigest.isEqual(expectedAnswerHash.getBytes(StandardCharsets.UTF_8), computedAnswerHash.getBytes(StandardCharsets.UTF_8))) {
+            if (!MessageDigest.isEqual(
+                    expectedAnswerHash.getBytes(StandardCharsets.UTF_8),
+                    computedAnswerHash.getBytes(StandardCharsets.UTF_8))) {
                 throw new IllegalArgumentException("Código de segurança incorreto. Observe a imagem e tente novamente.");
             }
         } catch (IllegalArgumentException e) {
@@ -176,20 +162,18 @@ public class CaptchaService {
         }
     }
 
-    public String hashInstantAnswer(String challengeId, String answer) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            String combined = challengeId + ":" + answer.trim().toUpperCase() + ":" + INSTANT_SALT;
-            byte[] digest = md.digest(combined.getBytes(StandardCharsets.UTF_8));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-        } catch (Exception e) {
-            throw new RuntimeException("Erro ao calcular hash de CAPTCHA instantâneo", e);
-        }
-    }
-
     private void cleanupExpiredChallenges(long nowEpochSec) {
         if (consumedChallengeIds.size() > 200) {
             consumedChallengeIds.entrySet().removeIf(entry -> entry.getValue() < nowEpochSec);
+        }
+        if (consumedChallengeIds.size() > MAX_CONSUMED_ENTRIES) {
+            int toRemove = consumedChallengeIds.size() - (MAX_CONSUMED_ENTRIES / 2);
+            var iterator = consumedChallengeIds.entrySet().iterator();
+            while (iterator.hasNext() && toRemove > 0) {
+                iterator.next();
+                iterator.remove();
+                toRemove--;
+            }
         }
     }
 

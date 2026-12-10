@@ -6,7 +6,8 @@ import { CategoryCombobox } from './CategoryCombobox';
 import { CurrencyInput } from './CurrencyInput';
 import { RecurringMonthsPicker } from './RecurringMonthsPicker';
 import { useAuth } from '../context/AuthContext';
-import { cleanTransactionNotes } from '../utils/recurringNotes';
+import { extractEditableUserNotes } from '../utils/recurringNotes';
+import { getLocalDateIso } from '../utils/dateUtils';
 
 interface TransactionModalProps {
   isOpen: boolean;
@@ -20,7 +21,7 @@ interface TransactionModalProps {
 }
 
 const extractCleanNotes = (rawNotes?: string, description?: string) => {
-  return cleanTransactionNotes(rawNotes, description);
+  return extractEditableUserNotes(rawNotes, description);
 };
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
@@ -37,7 +38,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [type, setType] = useState<TransactionType>(initialType);
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [accrualDate, setAccrualDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [accrualDate, setAccrualDate] = useState(() => getLocalDateIso());
   const [settlementDate, setSettlementDate] = useState('');
   const [accountId, setAccountId] = useState('');
   const [destinationAccountId, setDestinationAccountId] = useState('');
@@ -51,8 +52,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
+    setError(null);
     if (transactionToEdit) {
-      setType(transactionToEdit.type === 'INVOICE_PAYMENT' ? 'EXPENSE' : transactionToEdit.type);
+      // Preserva INVOICE_PAYMENT na edição para nunca converter pagamento de fatura em despesa primária (anti-dupla contagem)
+      setType(transactionToEdit.type);
       setDescription(transactionToEdit.description);
       setAmount(transactionToEdit.amount.toString());
       setAccrualDate(transactionToEdit.accrualDate);
@@ -87,21 +91,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setReplicateMonths(12);
       }
     } else {
-      const startType = initialType || 'INCOME';
+      const startType = initialType || 'EXPENSE';
       setType(startType);
       setDescription('');
       setAmount('');
-      setAccrualDate(defaultDate || new Date().toISOString().split('T')[0]);
+      setAccrualDate(defaultDate || getLocalDateIso());
       setSettlementDate('');
       setAccountId(accounts.length > 0 ? accounts[0].id : '');
       setDestinationAccountId('');
       setIsRecurring(false);
       setReplicateMonths(12);
       setUpdateFutureRecurring(true);
-      
+
       if (startType === 'INCOME') {
-        const incomeCat = categories.find(c => 
-          c.name.toLowerCase().includes('salário') || 
+        const incomeCat = categories.find(c =>
+          c.name.toLowerCase().includes('salário') ||
           c.name.toLowerCase().includes('renda')
         );
         if (incomeCat) {
@@ -117,7 +121,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       }
       setNotes('');
     }
-  }, [transactionToEdit, isOpen, categories, initialType, accounts, defaultDate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactionToEdit?.id, isOpen, initialType, defaultDate]);
 
   if (!isOpen) return null;
 
@@ -219,7 +224,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </p>
         </div>
 
-        {/* Abas de Tipo Estilo Duolingo */}
+        {/* Abas de Tipo (bloqueadas para INVOICE_PAYMENT para preservar anti-dupla contagem) */}
+        {type === 'INVOICE_PAYMENT' ? (
+          <div className="mb-6 px-4 py-3 rounded-2xl bg-slate-100 dark:!bg-[#16382E] border-2 border-slate-200 dark:!border-[#214E3E] flex items-center justify-between gap-2">
+            <span className="text-xs font-black uppercase tracking-wider text-[#102D25] dark:!text-[#D4A94F]">
+              Pagamento de Fatura / Crédito em Cartão
+            </span>
+            <span className="text-[11px] font-bold text-slate-500 dark:!text-[#B7C6BE]">
+              Não soma como despesa nem receita
+            </span>
+          </div>
+        ) : (
         <div className="flex bg-slate-100 dark:!bg-slate-800/80 p-1.5 rounded-2xl mb-6 border-2 border-slate-200/80 dark:!border-slate-700 gap-1.5">
           <button
             type="button"
@@ -280,6 +295,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </button>
           )}
         </div>
+        )}
 
         {error && (
           <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 dark:!bg-[#16382E] border-2 border-[#FF4B4B] dark:!border-rose-600/40 flex items-center gap-2 text-xs sm:text-sm font-bold text-[#EA2B2B] dark:!text-rose-400">
@@ -307,6 +323,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   ? 'Data do Recebimento'
                   : type === 'EXPENSE'
                   ? 'Data da Compra ou Pagamento'
+                  : type === 'INVOICE_PAYMENT'
+                  ? 'Data do Pagamento / Estorno'
                   : 'Data da Transferência'}
               </label>
               <input

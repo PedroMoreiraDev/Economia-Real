@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, 
   Target, 
@@ -102,8 +102,18 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
     };
   }, [monthlyContribution, startingCapital, horizon, expectedRateAnnual, totalExpense]);
 
+  // Sincroniza valores padrão quando o modal abre com dados carregados
+  useEffect(() => {
+    if (isOpen) {
+      setMonthlyContribution(defaultMonthlySaving);
+      setStartingCapital(Math.max(0, initialCapital));
+      setGoalFeedback(null);
+      setIsCreatingGoal(false);
+    }
+  }, [isOpen, defaultMonthlySaving, initialCapital]);
+
   // Atualiza valor padrão do objetivo quando a projeção muda
-  useMemo(() => {
+  useEffect(() => {
     setGoalTargetAmount(projection.totalAccumulated);
   }, [projection.totalAccumulated]);
 
@@ -112,11 +122,19 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
       setGoalFeedback('Faça login para salvar esta meta.');
       return;
     }
+    if (!goalTitle.trim()) {
+      setGoalFeedback('Informe um nome para a meta antes de salvar.');
+      return;
+    }
+    if (!goalTargetAmount || isNaN(goalTargetAmount) || goalTargetAmount <= 0) {
+      setGoalFeedback('Informe um valor alvo maior que zero.');
+      return;
+    }
     try {
       setIsSavingGoal(true);
       setGoalFeedback(null);
       await createSavingsGoalApi(token, {
-        title: goalTitle,
+        title: goalTitle.trim(),
         targetAmount: goalTargetAmount,
       });
       setGoalFeedback('🎉 Meta de Liberdade Financeira cadastrada com sucesso! Acompanhe o progresso na aba de Metas.');
@@ -252,19 +270,21 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
               Composição desse Patrimônio (O Efeito Bola de Neve):
             </span>
             <span className="text-[11px] font-bold text-[#526B61] dark:text-[#9AB3A8]">
-              {Math.round((projection.totalInterestEarned / projection.totalAccumulated) * 100)}% gerado só por juros!
+              {projection.totalAccumulated > 0
+                ? Math.round((projection.totalInterestEarned / projection.totalAccumulated) * 100)
+                : 0}% gerado só por juros!
             </span>
           </div>
 
           {/* Barra Visual Dividida */}
           <div className="w-full h-4 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 shadow-inner">
             <div 
-              style={{ width: `${(projection.totalDeposited / projection.totalAccumulated) * 100}%` }}
+              style={{ width: `${projection.totalAccumulated > 0 ? (projection.totalDeposited / projection.totalAccumulated) * 100 : 0}%` }}
               className="bg-[#1C4939] h-full transition-all duration-300"
               title="Total depositado do seu bolso"
             />
             <div 
-              style={{ width: `${(projection.totalInterestEarned / projection.totalAccumulated) * 100}%` }}
+              style={{ width: `${projection.totalAccumulated > 0 ? (projection.totalInterestEarned / projection.totalAccumulated) * 100 : 0}%` }}
               className="bg-[#D4A94F] h-full transition-all duration-300"
               title="Lucro acumulado gerado pelos juros compostos"
             />

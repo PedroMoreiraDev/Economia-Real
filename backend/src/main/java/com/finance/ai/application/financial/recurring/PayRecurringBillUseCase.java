@@ -31,13 +31,15 @@ public class PayRecurringBillUseCase {
         var bill = recurringBillRepository.findByIdAndUserId(billId, authenticatedUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Despesa recorrente não encontrada ou não pertence ao usuário."));
 
-        LocalDate basePaymentDate = (cmd != null && cmd.paymentDate() != null)
+        boolean hasExplicitPaymentDate = cmd != null && cmd.paymentDate() != null;
+        LocalDate basePaymentDate = hasExplicitPaymentDate
                 ? cmd.paymentDate()
                 : bill.calculateDueDate(LocalDate.now());
 
-        UUID targetCardId = (cmd != null && cmd.creditCardId() != null)
-                ? cmd.creditCardId()
-                : bill.getCreditCardId();
+        boolean explicitAccountOnly = cmd != null && cmd.accountId() != null && cmd.creditCardId() == null;
+        UUID targetCardId = explicitAccountOnly
+                ? null
+                : ((cmd != null && cmd.creditCardId() != null) ? cmd.creditCardId() : bill.getCreditCardId());
 
         UUID targetAccountId = (cmd != null && cmd.accountId() != null)
                 ? cmd.accountId()
@@ -54,10 +56,23 @@ public class PayRecurringBillUseCase {
         for (int i = 0; i < monthsToLaunch; i++) {
             String counter = monthsToLaunch > 1 ? " (" + (i + 1) + "/" + monthsToLaunch + ")" : "";
             String notes = "RECURRING_BILL:" + bill.getId() + counter + " | Lançamento do custo fixo: " + bill.getDescription();
-            LocalDate targetMonthDate = basePaymentDate.plusMonths(i);
-            int maxDay = targetMonthDate.lengthOfMonth();
-            int targetDay = Math.min(bill.getDayOfMonth(), maxDay);
-            LocalDate paymentDate = targetMonthDate.withDayOfMonth(targetDay);
+
+            LocalDate paymentDate;
+            if (i == 0 && hasExplicitPaymentDate) {
+                // Preserva a data exata escolhida pelo usuário para o lançamento atual
+                paymentDate = basePaymentDate;
+            } else if (bill.getFrequency() == com.finance.ai.domain.financial.recurring.RecurringFrequency.WEEKLY) {
+                paymentDate = basePaymentDate.plusWeeks(i);
+            } else if (bill.getFrequency() == com.finance.ai.domain.financial.recurring.RecurringFrequency.YEARLY) {
+                LocalDate targetYearDate = basePaymentDate.plusYears(i);
+                int maxDay = targetYearDate.lengthOfMonth();
+                paymentDate = targetYearDate.withDayOfMonth(Math.min(bill.getDayOfMonth(), maxDay));
+            } else {
+                LocalDate targetMonthDate = basePaymentDate.plusMonths(i);
+                int maxDay = targetMonthDate.lengthOfMonth();
+                int targetDay = Math.min(bill.getDayOfMonth(), maxDay);
+                paymentDate = targetMonthDate.withDayOfMonth(targetDay);
+            }
 
             if (targetCardId != null) {
                 createCreditCardPurchaseUseCase.execute(

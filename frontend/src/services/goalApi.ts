@@ -6,7 +6,8 @@ import {
   WithdrawGoalPayload 
 } from '../types/goal';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
+import { getLocalDateIso } from '../utils/dateUtils';
 
 export async function fetchSavingsGoalsApi(token: string): Promise<SavingsGoal[]> {
   const res = await fetch(`${API_BASE_URL}/savings-goals`, {
@@ -40,6 +41,7 @@ export async function createSavingsGoalApi(token: string, payload: CreateSavings
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao cadastrar meta de economia.';
     try {
       const data = await res.json();
@@ -65,6 +67,7 @@ export async function updateSavingsGoalApi(token: string, id: string, payload: U
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao atualizar meta de economia.';
     try {
       const data = await res.json();
@@ -87,6 +90,7 @@ export async function deleteSavingsGoalApi(token: string, id: string): Promise<v
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao excluir meta de economia.');
   }
 }
@@ -103,6 +107,7 @@ export async function depositToSavingsGoalApi(token: string, id: string, payload
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao realizar aporte na meta.';
     try {
       const data = await res.json();
@@ -128,6 +133,7 @@ export async function withdrawFromSavingsGoalApi(token: string, id: string, payl
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao realizar resgate da meta.';
     try {
       const data = await res.json();
@@ -155,6 +161,7 @@ export async function exportTransactionsCsvApi(token: string, startDate?: string
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao exportar extrato em CSV.');
   }
 
@@ -162,7 +169,7 @@ export async function exportTransactionsCsvApi(token: string, startDate?: string
   const downloadUrl = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = downloadUrl;
-  a.download = `extrato-financeiro-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `extrato-financeiro-${getLocalDateIso()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();

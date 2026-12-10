@@ -98,6 +98,15 @@ class TransactionRepositoryAdapter implements TransactionRepository {
     }
 
     @Override
+    public void deleteAllByUserId(UUID userId) {
+        if (userId == null) {
+            return;
+        }
+        jpa.deleteAllByUserId(userId);
+        jpa.flush();
+    }
+
+    @Override
     public void deleteAllByUserIdAndNotesStartingWith(UUID userId, String notesPrefix) {
         if (notesPrefix == null || notesPrefix.isBlank()) {
             return;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Lock,
   Mail,
@@ -23,7 +23,6 @@ import {
   forgotPasswordApi,
   resetPasswordApi,
   fetchCaptchaApi,
-  generateInstantCaptcha,
   AuthApiException,
 } from '../services/authApi';
 import { useAuth } from '../context/AuthContext';
@@ -76,30 +75,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     return () => clearTimeout(timer);
   }, [loading]);
 
-  // Estado do CAPTCHA visual com imagem: inicializado imediatamente com desafio gerado em 0ms
-  const [captcha, setCaptcha] = useState<CaptchaChallenge>(() => generateInstantCaptcha());
+  // Estado do CAPTCHA visual assinado pelo servidor (HMAC-SHA256)
+  const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
   const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [loadingCaptcha, setLoadingCaptcha] = useState(false);
+  const [captchaError, setCaptchaError] = useState(false);
+  const captchaAbortRef = useRef<AbortController | null>(null);
 
   const { login } = useAuth();
 
-  const loadCaptcha = useCallback(async () => {
-    // 1. Gera de imediato (0ms) um novo desafio para o usuário nunca esperar
-    const instant = generateInstantCaptcha();
-    setCaptcha(instant);
-    setCaptchaAnswer('');
+  const loadCaptcha = useCallback(async (forceRefresh = true) => {
+    if (captchaAbortRef.current) {
+      captchaAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    captchaAbortRef.current = controller;
 
-    // 2. Tenta buscar em segundo plano desafio do backend sem travar a interface
     setLoadingCaptcha(true);
+    setCaptchaError(false);
+    setCaptchaAnswer('');
     try {
-      const challenge = await fetchCaptchaApi(true);
-      if (challenge) {
+      const challenge = await fetchCaptchaApi(forceRefresh, controller.signal);
+      if (!controller.signal.aborted && challenge) {
         setCaptcha(challenge);
       }
-    } catch {
-      // Silencioso: o desafio instantâneo já está perfeitamente funcional
+    } catch (err: any) {
+      if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+        setCaptchaError(true);
+      }
     } finally {
-      setLoadingCaptcha(false);
+      if (!controller.signal.aborted) {
+        setLoadingCaptcha(false);
+      }
     }
   }, []);
 
@@ -107,8 +114,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // O modo de login não exige CAPTCHA, permitindo entrada imediata sem bloqueios ou telas de espera
   useEffect(() => {
     if (isOpen && (mode === 'register' || mode === 'forgot')) {
-      loadCaptcha();
+      loadCaptcha(false);
     }
+    return () => {
+      if (captchaAbortRef.current) {
+        captchaAbortRef.current.abort();
+      }
+    };
   }, [isOpen, mode, loadCaptcha]);
 
   // Sincroniza o modo e reseta campos sempre que o modal abre ou o defaultMode é alterado
@@ -283,10 +295,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // Renderiza o componente do CAPTCHA visual com imagem (exibido de imediato, em 0ms)
+  // Renderiza o componente do CAPTCHA visual com imagem assinada pelo servidor
   const renderCaptchaWidget = () => {
-    if (!captcha) return null;
-
     return (
       <div className="p-3 bg-slate-50 border-2 border-slate-200 rounded-2xl space-y-2.5">
         <div className="flex items-center justify-between text-xs font-black text-slate-600">
@@ -296,9 +306,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </span>
           <button
             type="button"
-            onClick={loadCaptcha}
+            onClick={() => loadCaptcha(true)}
             disabled={loadingCaptcha}
-            className="flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+            className="flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-50"
             title="Trocar imagem"
           >
             <RefreshCw className={`h-3 w-3 ${loadingCaptcha ? 'animate-spin text-[#1C4939]' : ''}`} />
@@ -309,23 +319,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="flex items-center gap-2.5">
           {/* Imagem do CAPTCHA renderizada diretamente do Base64 (SVG ou PNG) */}
           <div className="relative shrink-0 overflow-hidden rounded-xl border-2 border-slate-200 bg-white shadow-inner flex items-center justify-center min-w-[130px] h-[44px]">
-            <img
-              src={captcha.imageBase64}
-              alt="Código de segurança"
-              className="w-full h-full object-cover select-none pointer-events-none"
-            />
+            {loadingCaptcha && !captcha ? (
+              <span className="text-[11px] font-bold text-slate-400 px-2">Carregando...</span>
+            ) : captchaError && !captcha ? (
+              <button
+                type="button"
+                onClick={() => loadCaptcha(true)}
+                className="text-[11px] font-bold text-[#1C4939] underline px-2 cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            ) : captcha ? (
+              <img
+                src={captcha.imageBase64}
+                alt="Código de segurança"
+                className="w-full h-full object-cover select-none pointer-events-none"
+              />
+            ) : null}
           </div>
 
           <input
             type="text"
             required
             maxLength={5}
-            placeholder="Digite o código"
+            disabled={!captcha || loadingCaptcha}
+            placeholder={loadingCaptcha && !captcha ? 'Aguarde...' : 'Digite o código'}
             value={captchaAnswer}
             onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
-            className="flex-1 px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-sm font-black tracking-widest uppercase text-slate-800 placeholder-slate-400 placeholder:normal-case placeholder:font-normal focus:outline-none focus:border-[#1C4939] transition-all"
+            className="flex-1 px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-sm font-black tracking-widest uppercase text-slate-800 placeholder-slate-400 placeholder:normal-case placeholder:font-normal focus:outline-none focus:border-[#1C4939] transition-all disabled:opacity-60"
           />
         </div>
+        {captchaError && (
+          <p className="text-xs font-bold text-amber-700 mt-0.5">
+            Servidor acordando ou sem conexão. Clique em &quot;Trocar&quot; para recarregar o código.
+          </p>
+        )}
         {fieldErrors.captcha && (
           <p className="text-xs font-bold text-[#EA2B2B] mt-0.5">{fieldErrors.captcha}</p>
         )}

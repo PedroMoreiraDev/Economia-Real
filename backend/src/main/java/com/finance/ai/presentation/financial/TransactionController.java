@@ -102,6 +102,10 @@ public class TransactionController {
         return ResponseEntity.ok(response);
     }
 
+    private static final java.util.Set<String> ALLOWED_SORT_FIELDS = java.util.Set.of(
+            "accrualDate", "settlementDate", "amount", "createdAt", "type", "status"
+    );
+
     @GetMapping("/paged")
     @Operation(summary = "Lista transações paginadas do usuário autenticado")
     public ResponseEntity<org.springframework.data.domain.Page<TransactionResponse>> listPaged(
@@ -113,9 +117,19 @@ public class TransactionController {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
+        int safePage = Math.max(0, pageable.getPageNumber());
+        int safeSize = Math.min(Math.max(1, pageable.getPageSize()), 100);
+        var validOrders = pageable.getSort().stream()
+                .filter(order -> ALLOWED_SORT_FIELDS.contains(order.getProperty()))
+                .toList();
+        var safeSort = validOrders.isEmpty()
+                ? org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "accrualDate")
+                : org.springframework.data.domain.Sort.by(validOrders);
+        var safePageable = org.springframework.data.domain.PageRequest.of(safePage, safeSize, safeSort);
+
         var transactionsPage = (dateMode == TransactionDateMode.SETTLEMENT)
-                ? listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, TransactionDateMode.SETTLEMENT, pageable)
-                : listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, pageable);
+                ? listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, TransactionDateMode.SETTLEMENT, safePageable)
+                : listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, safePageable);
         var progressMap = listTransactionsUseCase.getRecurringProgressMap(user.userId(), transactionsPage.getContent());
         var responsePage = transactionsPage.map(t -> toResponse(t, progressMap));
         return ResponseEntity.ok(responsePage);

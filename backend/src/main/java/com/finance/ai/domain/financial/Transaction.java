@@ -90,13 +90,23 @@ public class Transaction {
                                    LocalDate accrualDate, LocalDate settlementDate,
                                    String description, UUID accountId, UUID destinationAccountId,
                                    UUID categoryId, String notes) {
+        LocalDate resolvedAccrual = accrualDate != null ? accrualDate : this.accrualDate;
+        LocalDate resolvedSettlement;
+        if (settlementDate != null) {
+            resolvedSettlement = settlementDate;
+        } else if (this.settlementDate != null && !this.settlementDate.equals(this.accrualDate)) {
+            // Preserva data de vencimento de fatura distinta quando settlementDate não é explicitamente enviado
+            resolvedSettlement = this.settlementDate;
+        } else {
+            resolvedSettlement = resolvedAccrual;
+        }
         return new Transaction(
                 this.id,
                 this.userId,
                 type != null ? type : this.type,
                 amount != null ? amount : this.amount,
-                accrualDate != null ? accrualDate : this.accrualDate,
-                settlementDate != null ? settlementDate : (accrualDate != null ? accrualDate : this.settlementDate),
+                resolvedAccrual,
+                resolvedSettlement,
                 description != null ? description : this.description,
                 accountId,
                 destinationAccountId,

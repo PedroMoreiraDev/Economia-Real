@@ -19,7 +19,7 @@ public class ResetPasswordUseCase {
         this.passwordEncoder = passwordEncoder;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {IllegalArgumentException.class, IllegalStateException.class})
     public void execute(String email, String code, String newPassword) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("E-mail é obrigatório.");
@@ -33,10 +33,15 @@ public class ResetPasswordUseCase {
 
         var normalizedEmail = email.toLowerCase().trim();
         var user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o e-mail informado."));
+                .orElseThrow(() -> new IllegalArgumentException("Código de redefinição inválido ou expirado."));
 
         var newPasswordHash = passwordEncoder.encode(newPassword);
-        user.resetPassword(code, newPasswordHash);
+        try {
+            user.resetPassword(code, newPasswordHash);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            userRepository.save(user);
+            throw e;
+        }
 
         userRepository.save(user);
     }

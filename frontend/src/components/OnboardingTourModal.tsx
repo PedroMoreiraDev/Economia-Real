@@ -61,6 +61,14 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
     return localStorage.getItem(`economia_real_tutorial_disabled_${userId}`) === 'true';
   });
 
+  useEffect(() => {
+    if (!userId) {
+      setDontShowAgain(false);
+    } else if (isOpen) {
+      setDontShowAgain(localStorage.getItem(`economia_real_tutorial_disabled_${userId}`) === 'true');
+    }
+  }, [userId, isOpen]);
+
   const activeHighlightedElRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -89,13 +97,13 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenImportModal
         ? {
-            label: 'Importar Fatura Agora',
-            icon: UploadCloud,
-            action: () => {
-              onClose();
-              onOpenImportModal();
-            },
-          }
+          label: 'Importar Fatura Agora',
+          icon: UploadCloud,
+          action: () => {
+            onClose();
+            onOpenImportModal();
+          },
+        }
         : null,
       preview: (
         <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2.5 border border-[#285E4B]">
@@ -135,13 +143,13 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenTransactionModal
         ? {
-            label: 'Novo Lançamento',
-            icon: Plus,
-            action: () => {
-              onClose();
-              onOpenTransactionModal();
-            },
-          }
+          label: 'Novo Lançamento',
+          icon: Plus,
+          action: () => {
+            onClose();
+            onOpenTransactionModal();
+          },
+        }
         : null,
       preview: (
         <div className="bg-[#EFECE3] dark:bg-[#0D241D] border border-[#D5CFC0] dark:border-[#285E4B] p-3.5 rounded-2xl space-y-2">
@@ -247,13 +255,13 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenAiBudgetModal
         ? {
-            label: 'Distribuir com I.A',
-            icon: Sparkles,
-            action: () => {
-              onClose();
-              onOpenAiBudgetModal();
-            },
-          }
+          label: 'Distribuir com I.A',
+          icon: Sparkles,
+          action: () => {
+            onClose();
+            onOpenAiBudgetModal();
+          },
+        }
         : null,
       preview: (
         <div className="bg-[#EFECE3] dark:bg-[#0D241D] border border-[#D5CFC0] dark:border-[#285E4B] p-3.5 rounded-2xl space-y-2">
@@ -288,13 +296,13 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenAiModal
         ? {
-            label: 'Testar com I.A Agora',
-            icon: Mic,
-            action: () => {
-              onClose();
-              onOpenAiModal();
-            },
-          }
+          label: 'Testar com I.A Agora',
+          icon: Mic,
+          action: () => {
+            onClose();
+            onOpenAiModal();
+          },
+        }
         : null,
       preview: (
         <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2 border border-[#D4A94F]/40">
@@ -401,6 +409,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       onSelectTab(step.requiredTab);
     }
 
+    let positionTimer: ReturnType<typeof setTimeout> | null = null;
     const timer = setTimeout(() => {
       if (activeHighlightedElRef.current) {
         activeHighlightedElRef.current.classList.remove('tour-target-highlight');
@@ -421,7 +430,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         } else {
           targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-          setTimeout(() => {
+          positionTimer = setTimeout(() => {
             const rect = targetEl.getBoundingClientRect();
             const windowWidth = window.innerWidth;
             const windowHeight = window.innerHeight;
@@ -441,6 +450,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
 
     return () => {
       clearTimeout(timer);
+      if (positionTimer) clearTimeout(positionTimer);
     };
   }, [isOpen, currentStep, currentTab, onSelectTab]);
 
@@ -505,19 +515,17 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
   return (
     <div className="fixed inset-0 z-[10000] pointer-events-none">
       <div
-        className={`pointer-events-auto transition-all duration-300 ease-out ${
-          isMobile
+        className={`pointer-events-auto transition-all duration-300 ease-out ${isMobile
             ? 'fixed bottom-0 inset-x-0 sm:bottom-3 sm:inset-x-3 max-w-lg mx-auto'
-            : `absolute w-[410px] max-h-[88vh] ${
-                cornerPosition === 'bottom-right'
-                  ? 'bottom-5 right-6'
-                  : cornerPosition === 'bottom-left'
-                  ? 'bottom-5 left-6'
-                  : cornerPosition === 'top-right'
+            : `absolute w-[410px] max-h-[88vh] ${cornerPosition === 'bottom-right'
+              ? 'bottom-5 right-6'
+              : cornerPosition === 'bottom-left'
+                ? 'bottom-5 left-6'
+                : cornerPosition === 'top-right'
                   ? 'top-20 right-6'
                   : 'top-20 left-6'
-              }`
-        }`}
+            }`
+          }`}
         onClick={(e) => e.stopPropagation()}
       >
         {isMobile && isMinimized ? (
@@ -576,11 +584,10 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         ) : (
           /* MODO EXPANDIDO / PADRÃO */
           <div
-            className={`card-duo shadow-2xl border-2 border-[#D5CFC0] dark:border-[#285E4B] bg-[#FAF8F4] dark:bg-[#102D25] overflow-y-auto space-y-3 ${
-              isMobile
+            className={`card-duo shadow-2xl border-2 border-[#D5CFC0] dark:border-[#285E4B] bg-[#FAF8F4] dark:bg-[#102D25] overflow-y-auto space-y-3 ${isMobile
                 ? 'rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 max-h-[62vh] sm:max-h-[70vh]'
                 : 'rounded-3xl p-4 sm:p-5 max-h-[88vh]'
-            }`}
+              }`}
           >
             {isMobile && (
               <div
@@ -654,13 +661,12 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                   key={s.id}
                   type="button"
                   onClick={() => setCurrentStep(idx)}
-                  className={`flex-1 h-2 rounded-full transition-all cursor-pointer ${
-                    idx === currentStep
+                  className={`flex-1 h-2 rounded-full transition-all cursor-pointer ${idx === currentStep
                       ? 'bg-[#D4A94F] ring-2 ring-[#D4A94F]/40'
                       : idx < currentStep
-                      ? 'bg-[#1C4939] dark:bg-[#2E8B62]'
-                      : 'bg-[#D5CFC0] dark:bg-[#16382E] hover:bg-[#B8B09E] dark:hover:bg-[#214E3E]'
-                  }`}
+                        ? 'bg-[#1C4939] dark:bg-[#2E8B62]'
+                        : 'bg-[#D5CFC0] dark:bg-[#16382E] hover:bg-[#B8B09E] dark:hover:bg-[#214E3E]'
+                    }`}
                   title={`Ir para o passo ${idx + 1}: ${s.title}`}
                 />
               ))}
@@ -748,5 +754,9 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         )}
       </div>
     </div>
+  );
+};
+      </div >
+    </div >
   );
 };

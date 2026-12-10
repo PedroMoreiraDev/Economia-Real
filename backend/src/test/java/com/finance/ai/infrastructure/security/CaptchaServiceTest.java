@@ -65,52 +65,48 @@ class CaptchaServiceTest {
     }
 
     @Test
-    @DisplayName("Deve validar com sucesso desafio instantâneo do frontend")
-    void shouldAcceptValidInstantCaptcha() {
-        String challengeId = "instant-test-123";
-        String answer = "A9B2C";
+    @DisplayName("Deve rejeitar tokens do modo instant sem assinatura HMAC (prevenção de bypass)")
+    void shouldRejectUnsignedInstantCaptchaTokens() {
         long expiresAt = java.time.Instant.now().plusSeconds(180).getEpochSecond();
-        String hash = captchaService.hashInstantAnswer(challengeId, answer);
+        String rawToken = "instant:forged-id:forged-hash:" + expiresAt;
+        String token = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(rawToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        String rawToken = "instant:" + challengeId + ":" + hash + ":" + expiresAt;
-        String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(rawToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        // Não deve lançar exceção para resposta correta (mesmo em minúsculas)
-        captchaService.validateCaptcha(token, "a9b2c");
+        assertThatThrownBy(() -> captchaService.validateCaptcha(token, "A9B2C"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("inválido");
     }
 
     @Test
-    @DisplayName("Deve rejeitar desafio instantâneo com resposta incorreta")
-    void shouldRejectIncorrectInstantCaptcha() {
-        String challengeId = "instant-test-456";
-        String answer = "A9B2C";
-        long expiresAt = java.time.Instant.now().plusSeconds(180).getEpochSecond();
-        String hash = captchaService.hashInstantAnswer(challengeId, answer);
+    @DisplayName("Deve rejeitar token com assinatura HMAC violada mesmo com expiresAt no futuro distante (anti-DoS)")
+    void shouldRejectForgedHmacBeforeConsumingChallengeId() {
+        String rawToken = "dos-id:fake-hash:" + Long.MAX_VALUE + ":forged-signature";
+        String token = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(rawToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        String rawToken = "instant:" + challengeId + ":" + hash + ":" + expiresAt;
-        String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(rawToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> captchaService.validateCaptcha(token, "ABCDE"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("violado ou inválido");
 
-        assertThatThrownBy(() -> captchaService.validateCaptcha(token, "ERRADO"))
+        // Repetir com o mesmo challengeId deve continuar acusando assinatura inválida (não "já utilizado"),
+        // comprovando que assinaturas falsas nunca poluem consumedChallengeIds.
+        assertThatThrownBy(() -> captchaService.validateCaptcha(token, "ABCDE"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("violado ou inválido");
+    }
+
+    @Test
+    @DisplayName("Deve impedir reutilização (anti-replay) de token assinado válido após primeira tentativa")
+    void shouldPreventReplayOfSignedChallenge() {
+        var challenge = captchaService.generateChallenge();
+
+        // Primeira tentativa (mesmo com resposta errada) queima o challengeId válido
+        assertThatThrownBy(() -> captchaService.validateCaptcha(challenge.token(), "ERRADO"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Código de segurança incorreto");
-    }
 
-    @Test
-    @DisplayName("Deve impedir reutilização (anti-replay) de desafio instantâneo")
-    void shouldPreventReplayOfInstantCaptcha() {
-        String challengeId = "instant-replay-789";
-        String answer = "XYZ88";
-        long expiresAt = java.time.Instant.now().plusSeconds(180).getEpochSecond();
-        String hash = captchaService.hashInstantAnswer(challengeId, answer);
-
-        String rawToken = "instant:" + challengeId + ":" + hash + ":" + expiresAt;
-        String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(rawToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        // Primeira validação passa
-        captchaService.validateCaptcha(token, answer);
-
-        // Segunda tentativa com o mesmo token deve ser rejeitada imediatamente
-        assertThatThrownBy(() -> captchaService.validateCaptcha(token, answer))
+        // Segunda tentativa com o mesmo token deve ser rejeitada por anti-replay
+        assertThatThrownBy(() -> captchaService.validateCaptcha(challenge.token(), "ERRADO"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("já foi utilizado");
     }

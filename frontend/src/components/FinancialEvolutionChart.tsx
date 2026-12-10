@@ -450,30 +450,34 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
                         onMouseLeave={() => setHoveredIdx(null)}
                       >
                         {/* Barra de Receita */}
-                        <rect
-                          x={coord.centerX - barWidth - gap / 2}
-                          y={coord.incomeY}
-                          width={barWidth}
-                          height={Math.max(4, coord.incomeH)}
-                          rx="5"
-                          fill={`url(#${chartId}-incomeBar)`}
-                          opacity={incomeOpacity}
-                          className="transition-all duration-200"
-                          filter={isHovered ? `url(#${chartId}-shadow)` : undefined}
-                        />
+                        {coord.incomeH > 0 && (
+                          <rect
+                            x={coord.centerX - barWidth - gap / 2}
+                            y={Math.min(coord.incomeY, paddingTop + chartHeight - 4)}
+                            width={barWidth}
+                            height={Math.max(4, coord.incomeH)}
+                            rx="5"
+                            fill={`url(#${chartId}-incomeBar)`}
+                            opacity={incomeOpacity}
+                            className="transition-all duration-200"
+                            filter={isHovered ? `url(#${chartId}-shadow)` : undefined}
+                          />
+                        )}
 
                         {/* Barra de Despesa */}
-                        <rect
-                          x={coord.centerX + gap / 2}
-                          y={coord.expenseY}
-                          width={barWidth}
-                          height={Math.max(4, coord.expenseH)}
-                          rx="5"
-                          fill={`url(#${chartId}-expenseBar)`}
-                          opacity={expenseOpacity}
-                          className="transition-all duration-200"
-                          filter={isHovered ? `url(#${chartId}-shadow)` : undefined}
-                        />
+                        {coord.expenseH > 0 && (
+                          <rect
+                            x={coord.centerX + gap / 2}
+                            y={Math.min(coord.expenseY, paddingTop + chartHeight - 4)}
+                            width={barWidth}
+                            height={Math.max(4, coord.expenseH)}
+                            rx="5"
+                            fill={`url(#${chartId}-expenseBar)`}
+                            opacity={expenseOpacity}
+                            className="transition-all duration-200"
+                            filter={isHovered ? `url(#${chartId}-shadow)` : undefined}
+                          />
+                        )}
                       </g>
                     );
                   })}
@@ -520,7 +524,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
 
               {/* 4. MODO 2: ÁREA & TENDÊNCIA FLUÍDA */}
               {viewMode === 'area' && (
-                <g>
+                <g className="pointer-events-none">
                   {(highlightMetric === 'all' || highlightMetric === 'income') && (
                     <g>
                       <path d={incomeAreaPath} fill={`url(#${chartId}-incomeArea)`} />

@@ -29,14 +29,13 @@ public class ExcelParser {
         ZipSecureFile.setMaxEntrySize(50L * 1024 * 1024); // Limite de 50MB por stream descompactado
     }
 
-    private final DataFormatter dataFormatter = new DataFormatter();
-
     public List<ParsedTransactionItem> parse(InputStream inputStream) throws IOException {
         return parse(inputStream, false);
     }
 
     public List<ParsedTransactionItem> parse(InputStream inputStream, boolean isCreditCard) throws IOException {
         List<ParsedTransactionItem> items = new ArrayList<>();
+        DataFormatter dataFormatter = new DataFormatter();
 
         try (Workbook workbook = WorkbookFactory.create(inputStream)) {
             if (workbook.getNumberOfSheets() == 0) {
@@ -49,7 +48,7 @@ public class ExcelParser {
             }
 
             // 1. Localiza a linha de cabeçalho nas primeiras linhas
-            HeaderInfo headerInfo = findHeaderRow(sheet);
+            HeaderInfo headerInfo = findHeaderRow(sheet, dataFormatter);
             if (headerInfo == null) {
                 return items;
             }
@@ -69,10 +68,10 @@ public class ExcelParser {
                 Row row = sheet.getRow(r);
                 if (row == null) continue;
 
-                LocalDate date = parseCellDate(row.getCell(headerInfo.dateCol));
-                BigDecimal amount = parseCellAmount(row.getCell(headerInfo.amountCol));
-                String description = parseCellString(row.getCell(headerInfo.descCol));
-                String extId = headerInfo.idCol != -1 ? parseCellString(row.getCell(headerInfo.idCol)) : null;
+                LocalDate date = parseCellDate(row.getCell(headerInfo.dateCol), dataFormatter);
+                BigDecimal amount = parseCellAmount(row.getCell(headerInfo.amountCol), dataFormatter);
+                String description = parseCellString(row.getCell(headerInfo.descCol), dataFormatter);
+                String extId = headerInfo.idCol != -1 ? parseCellString(row.getCell(headerInfo.idCol), dataFormatter) : null;
 
                 if (date != null && amount != null && description != null && !description.isBlank()) {
                     // Sanitiza a descrição contra Formula Injection
@@ -111,6 +110,9 @@ public class ExcelParser {
                 }
 
                 BigDecimal absoluteAmount = rawRow.rawAmount().abs().setScale(2, RoundingMode.HALF_EVEN);
+                if (absoluteAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
                 items.add(new ParsedTransactionItem(
                         rawRow.extId(),
                         rawRow.date(),
@@ -142,7 +144,7 @@ public class ExcelParser {
         }
     }
 
-    private HeaderInfo findHeaderRow(Sheet sheet) {
+    private HeaderInfo findHeaderRow(Sheet sheet, DataFormatter dataFormatter) {
         int maxScanRows = Math.min(sheet.getLastRowNum(), 25);
 
         for (int r = 0; r <= maxScanRows; r++) {
@@ -160,7 +162,7 @@ public class ExcelParser {
                 Cell cell = row.getCell(c);
                 if (cell == null) continue;
 
-                String text = getRawCellText(cell).toLowerCase().trim();
+                String text = getRawCellText(cell, dataFormatter).toLowerCase().trim();
                 if (text.isBlank()) continue;
 
                 if (containsAny(text, "fatura", "cartao", "cartão", "card")) {
@@ -169,9 +171,9 @@ public class ExcelParser {
 
                 if (dateCol == -1 && containsAny(text, "data", "date", "dt", "data lançamento", "data movimento")) {
                     dateCol = c;
-                } else if (amountCol == -1 && containsAny(text, "valor", "amount", "valor (r$)", "valor r$", "lançamento", "debito/credito")) {
+                } else if (amountCol == -1 && containsAny(text, "valor", "amount", "valor (r$)", "valor r$", "debito/credito")) {
                     amountCol = c;
-                } else if (descCol == -1 && containsAny(text, "descricao", "descrição", "description", "memo", "historico", "histórico", "estabelecimento", "title", "detalhe", "movimentacao")) {
+                } else if (descCol == -1 && containsAny(text, "descricao", "descrição", "description", "memo", "historico", "histórico", "estabelecimento", "title", "detalhe", "movimentacao", "lançamento", "lancamento")) {
                     descCol = c;
                 } else if (idCol == -1 && containsAny(text, "id", "identificador", "fitid", "external_id", "documento", "doc")) {
                     idCol = c;
@@ -188,7 +190,7 @@ public class ExcelParser {
             Row row = sheet.getRow(r);
             if (row != null && row.getPhysicalNumberOfCells() >= 3) {
                 // Verifica se a primeira linha já é dado (se a coluna 0 for data válida)
-                LocalDate possibleDate = parseCellDate(row.getCell(0));
+                LocalDate possibleDate = parseCellDate(row.getCell(0), dataFormatter);
                 if (possibleDate != null) {
                     // Os dados começam já na linha r, sem linha de cabeçalho
                     return new HeaderInfo(r - 1, 0, 2, 1, -1, false);
@@ -211,7 +213,7 @@ public class ExcelParser {
         return false;
     }
 
-    private LocalDate parseCellDate(Cell cell) {
+    private LocalDate parseCellDate(Cell cell, DataFormatter dataFormatter) {
         if (cell == null) return null;
 
         if (cell.getCellType() == CellType.NUMERIC) {
@@ -235,7 +237,7 @@ public class ExcelParser {
             } catch (Exception ignored) {}
         }
 
-        String raw = getRawCellText(cell);
+        String raw = getRawCellText(cell, dataFormatter);
         if (raw == null || raw.isBlank()) return null;
 
         List<DateTimeFormatter> formatters = List.of(
@@ -256,7 +258,7 @@ public class ExcelParser {
         return null;
     }
 
-    private BigDecimal parseCellAmount(Cell cell) {
+    private BigDecimal parseCellAmount(Cell cell, DataFormatter dataFormatter) {
         if (cell == null) return null;
 
         if (cell.getCellType() == CellType.NUMERIC) {
@@ -273,7 +275,7 @@ public class ExcelParser {
             }
         }
 
-        String raw = getRawCellText(cell);
+        String raw = getRawCellText(cell, dataFormatter);
         if (raw == null || raw.isBlank()) return null;
 
         String clean = raw.trim()
@@ -290,9 +292,13 @@ public class ExcelParser {
             clean = clean.substring(0, clean.length() - 1).trim();
         }
 
-        // Trata formato brasileiro: "1.250,50" -> "1250.50"
+        // Detecta formato brasileiro ("1.250,50") vs formato americano ("1,250.50") pela posição do último separador
         if (clean.contains(",") && clean.contains(".")) {
-            clean = clean.replace(".", "").replace(",", ".");
+            if (clean.lastIndexOf(',') > clean.lastIndexOf('.')) {
+                clean = clean.replace(".", "").replace(",", ".");
+            } else {
+                clean = clean.replace(",", "");
+            }
         } else if (clean.contains(",")) {
             clean = clean.replace(",", ".");
         }
@@ -308,12 +314,12 @@ public class ExcelParser {
         }
     }
 
-    private String parseCellString(Cell cell) {
+    private String parseCellString(Cell cell, DataFormatter dataFormatter) {
         if (cell == null) return "";
-        return getRawCellText(cell).trim();
+        return getRawCellText(cell, dataFormatter).trim();
     }
 
-    private String getRawCellText(Cell cell) {
+    private String getRawCellText(Cell cell, DataFormatter dataFormatter) {
         if (cell == null) return "";
         try {
             return dataFormatter.formatCellValue(cell);

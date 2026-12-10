@@ -43,6 +43,10 @@ public class GetFinancialSummaryUseCase {
 
         for (var t : transactions) {
             if (t.getStatus() == TransactionStatus.COMPLETED) {
+                if (isSavingsGoalMovement(t.getNotes())) {
+                    // Aportes e resgates de metas são realocações de patrimônio, não receitas nem despesas de consumo
+                    continue;
+                }
                 if (t.getType() == TransactionType.INCOME) {
                     totalIncome = totalIncome.add(t.getAmount());
                 } else if (t.getType() == TransactionType.EXPENSE) {
@@ -54,14 +58,48 @@ public class GetFinancialSummaryUseCase {
 
         var netSavings = totalIncome.subtract(totalExpense).setScale(2, RoundingMode.HALF_EVEN);
 
-        // Saldo consolidado das contas
+        // Saldo real consolidado das contas ativas (initialBalance + entradas vinculadas - saídas vinculadas)
         var accounts = accountRepository.findAllByUserId(userId);
+        var activeAccountIds = new java.util.HashSet<UUID>();
         var totalAccounts = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);
         for (var a : accounts) {
             if (a.isActive()) {
+                activeAccountIds.add(a.getId());
                 totalAccounts = totalAccounts.add(a.getInitialBalance());
             }
         }
+
+        if (!activeAccountIds.isEmpty()) {
+            var allUserTxs = (startDate != null && endDate != null)
+                    ? transactionRepository.findAllByUserId(userId)
+                    : transactions;
+            if (allUserTxs != null) {
+                for (var t : allUserTxs) {
+                    if (t.getStatus() != TransactionStatus.COMPLETED) {
+                        continue;
+                    }
+                    UUID srcAcc = t.getAccountId();
+                    UUID dstAcc = t.getDestinationAccountId();
+                    if (t.getType() == TransactionType.INCOME) {
+                        if (srcAcc != null && activeAccountIds.contains(srcAcc)) {
+                            totalAccounts = totalAccounts.add(t.getAmount());
+                        }
+                    } else if (t.getType() == TransactionType.EXPENSE || t.getType() == TransactionType.INVOICE_PAYMENT) {
+                        if (srcAcc != null && activeAccountIds.contains(srcAcc)) {
+                            totalAccounts = totalAccounts.subtract(t.getAmount());
+                        }
+                    } else if (t.getType() == TransactionType.TRANSFER) {
+                        if (srcAcc != null && activeAccountIds.contains(srcAcc)) {
+                            totalAccounts = totalAccounts.subtract(t.getAmount());
+                        }
+                        if (dstAcc != null && activeAccountIds.contains(dstAcc)) {
+                            totalAccounts = totalAccounts.add(t.getAmount());
+                        }
+                    }
+                }
+            }
+        }
+        totalAccounts = totalAccounts.setScale(2, RoundingMode.HALF_EVEN);
 
         return new FinancialSummaryResult(
                 totalIncome,
@@ -70,5 +108,12 @@ public class GetFinancialSummaryUseCase {
                 totalAccounts,
                 transactions.size()
         );
+    }
+
+    private static boolean isSavingsGoalMovement(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return false;
+        }
+        return notes.startsWith("SAVINGS_GOAL_DEPOSIT:") || notes.startsWith("SAVINGS_GOAL_WITHDRAW:");
     }
 }

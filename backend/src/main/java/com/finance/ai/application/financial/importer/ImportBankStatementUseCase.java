@@ -87,10 +87,13 @@ public class ImportBankStatementUseCase {
             fileType = "CSV";
         }
 
-        boolean detectedCard = Boolean.TRUE.equals(isCreditCard)
-                || (isCreditCard == null && isCardFileName(cleanName))
-                || "PDF".equals(fileType)
-                || ("OFX".equals(fileType) && isCreditCardOfxContent(fileBytes));
+        // Se o usuário informou explicitamente isCreditCard (true ou false), respeita a escolha dele;
+        // caso contrário, infere pelo conteúdo OFX, tipo PDF ou palavras explícitas de cartão no nome do arquivo.
+        boolean detectedCard = (isCreditCard != null)
+                ? isCreditCard
+                : (isCardFileName(cleanName)
+                        || "PDF".equals(fileType)
+                        || ("OFX".equals(fileType) && isCreditCardOfxContent(fileBytes)));
 
         List<ParsedTransactionItem> parsedItems;
         try (InputStream is = new ByteArrayInputStream(fileBytes)) {
@@ -121,9 +124,16 @@ public class ImportBankStatementUseCase {
 
         // Carrega transações existentes do usuário para deduplicação inteligente e conciliação de parcelas
         var existingTransactions = transactionRepository.findAllByUserId(userId);
+        // Pré-carrega contexto de categorização uma única vez por lote (evita O(N*M) e descriptografia repetida)
+        MerchantCategoryClassifier.ClassificationContext classificationContext =
+                merchantCategoryClassifier != null
+                        ? merchantCategoryClassifier.prepareContext(userId, existingTransactions)
+                        : null;
+
         Set<String> existingExternalKeys = new HashSet<>();
         java.util.Map<String, Transaction> existingByExternalKey = new java.util.HashMap<>();
-        Set<String> existingLegacySignatures = new HashSet<>();
+        java.util.Map<String, Integer> existingLegacySigCounts = new java.util.HashMap<>();
+        java.util.Map<String, Integer> batchLegacySigSeenCounts = new java.util.HashMap<>();
         java.util.Map<String, Transaction> existingByLegacySig = new java.util.HashMap<>();
         java.util.Map<String, java.util.List<Transaction>> existingInstallmentsByBaseKey = new java.util.HashMap<>();
 
@@ -135,9 +145,9 @@ public class ImportBankStatementUseCase {
                     existingExternalKeys.add(extKey);
                     existingByExternalKey.putIfAbsent(extKey, tx);
                 } else {
-                    // Assinatura sem FITID (CSV, Excel, PDF ou lançamento manual)
+                    // Assinatura sem FITID (CSV, Excel, PDF ou lançamento manual) com contagem multiset
                     String sig = buildLegacySignature(tx.getAccrualDate(), tx.getType(), tx.getAmount(), tx.getDescription());
-                    existingLegacySignatures.add(sig);
+                    existingLegacySigCounts.merge(sig, 1, Integer::sum);
                     existingByLegacySig.putIfAbsent(sig, tx);
                 }
 
@@ -164,6 +174,10 @@ public class ImportBankStatementUseCase {
             }
 
             var item = parsedItems.get(idx);
+            if (item.amount() == null || item.amount().compareTo(BigDecimal.ZERO) <= 0) {
+                skippedCount++;
+                continue;
+            }
 
             TransactionType type;
             boolean isCardRefundCredit = false;
@@ -195,12 +209,19 @@ public class ImportBankStatementUseCase {
             };
 
             UUID categoryId = null;
-            if (type == TransactionType.EXPENSE || type == TransactionType.INCOME) {
-                categoryId = merchantCategoryClassifier.resolveCategoryId(userId, item.description());
+            if ((type == TransactionType.EXPENSE || type == TransactionType.INCOME) && merchantCategoryClassifier != null) {
+                categoryId = classificationContext != null
+                        ? merchantCategoryClassifier.resolveCategoryId(userId, item.description(), classificationContext)
+                        : merchantCategoryClassifier.resolveCategoryId(userId, item.description());
             }
 
-            // Identifica se este item é uma compra parcelada (ex: Havan 3/5 ou Parcela 5/6)
-            var itemMatchOpt = (detectedCard || type == TransactionType.EXPENSE)
+            // Identifica se este item é uma compra parcelada:
+            // Em faturas de cartão, aceita qualquer formato (ex: "Havan 3/5");
+            // em extratos de conta corrente, só projeta se houver menção explícita "parcela"/"parc" para evitar confundir datas com parcelas.
+            boolean allowInstallmentDetection = detectedCard
+                    || (type == TransactionType.EXPENSE && item.description() != null
+                        && item.description().toLowerCase().matches(".*\\bparc(?:ela)?\\.?\\s*\\d{1,2}.*"));
+            var itemMatchOpt = allowInstallmentDetection
                     ? installmentDetector.detect(item.description())
                     : java.util.Optional.<InstallmentDetector.InstallmentMatch>empty();
 
@@ -225,24 +246,26 @@ public class ImportBankStatementUseCase {
                     ? invoiceDueDate
                     : item.date();
 
-            // Deduplicação exata:
-            // - Se tem FITID (OFX), compara por FITID+tipo (permitindo 2 compras reais no mesmo dia com FITIDs distintos)
-            //   e também reconcilia com lançamento legado/manual sem FITID de mesma assinatura.
-            // - Sem FITID (CSV/Excel/PDF), usa a assinatura completa data|tipo|valor|descrição.
+            // Deduplicação exata (multiset para lançamentos sem FITID):
+            // - Com FITID (OFX/PDF), compara por FITID+tipo e reconcilia com lançamento legado sem FITID.
+            // - Sem FITID (CSV/Excel), compara a ocorrência k do arquivo contra a quantidade já existente no banco,
+            //   permitindo 2 compras reais idênticas no mesmo dia (ex: 2 Ubers/pedágios) sem duplicar ao reimportar o arquivo.
             boolean isExactDuplicate;
             Transaction matchedExactTx = null;
+            int seenCount = batchLegacySigSeenCounts.merge(itemLegacySig, 1, Integer::sum);
+            int existingCount = existingLegacySigCounts.getOrDefault(itemLegacySig, 0);
             if (itemExtKey != null) {
                 if (existingExternalKeys.contains(itemExtKey)) {
                     isExactDuplicate = true;
                     matchedExactTx = existingByExternalKey.get(itemExtKey);
-                } else if (existingLegacySignatures.contains(itemLegacySig)) {
+                } else if (seenCount <= existingCount) {
                     isExactDuplicate = true;
                     matchedExactTx = existingByLegacySig.get(itemLegacySig);
                 } else {
                     isExactDuplicate = false;
                 }
             } else {
-                isExactDuplicate = existingLegacySignatures.contains(itemLegacySig);
+                isExactDuplicate = seenCount <= existingCount;
                 if (isExactDuplicate) {
                     matchedExactTx = existingByLegacySig.get(itemLegacySig);
                 }
@@ -337,8 +360,7 @@ public class ImportBankStatementUseCase {
                     existingExternalKeys.add(itemExtKey);
                     existingByExternalKey.put(itemExtKey, transaction);
                 } else {
-                    existingLegacySignatures.add(itemLegacySig);
-                    existingByLegacySig.put(itemLegacySig, transaction);
+                    existingByLegacySig.putIfAbsent(itemLegacySig, transaction);
                 }
                 if (installmentBaseKey != null) {
                     existingInstallmentsByBaseKey.computeIfAbsent(installmentBaseKey, k -> new java.util.ArrayList<>()).add(transaction);
@@ -389,7 +411,7 @@ public class ImportBankStatementUseCase {
                                 transactionRepository.save(updatedFuture);
                                 replaceInInstallmentBucket(existingInstallmentsByBaseKey, futureBaseKey, existingFuture.getId(), updatedFuture);
                             }
-                        } else if (!existingLegacySignatures.contains(futureExactSig)) {
+                        } else if (!existingLegacySigCounts.containsKey(futureExactSig)) {
                             String futureNotesPrefix = (recurringGroupId != null)
                                     ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + p + "/" + m.total() + ") | "
                                     : "";
@@ -409,8 +431,8 @@ public class ImportBankStatementUseCase {
                             );
 
                             transactionRepository.save(futureTx);
-                            existingLegacySignatures.add(futureExactSig);
-                            existingByLegacySig.put(futureExactSig, futureTx);
+                            existingLegacySigCounts.merge(futureExactSig, 1, Integer::sum);
+                            existingByLegacySig.putIfAbsent(futureExactSig, futureTx);
                             existingInstallmentsByBaseKey.computeIfAbsent(futureBaseKey, k -> new java.util.ArrayList<>()).add(futureTx);
                             importedCount++;
                         }
@@ -638,7 +660,6 @@ public class ImportBankStatementUseCase {
                 || lower.contains("cartao")
                 || lower.contains("cartão")
                 || lower.contains("card")
-                || lower.contains("nubank")
                 || lower.contains("credito")
                 || lower.contains("crédito")
                 || lower.contains("invoice");

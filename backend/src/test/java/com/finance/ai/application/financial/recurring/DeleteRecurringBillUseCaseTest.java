@@ -49,15 +49,40 @@ class DeleteRecurringBillUseCaseTest {
                 java.time.Instant.now()
         );
 
+        var pastTx = com.finance.ai.domain.financial.Transaction.create(
+                userId,
+                com.finance.ai.domain.financial.TransactionType.EXPENSE,
+                new BigDecimal("55.90"),
+                java.time.LocalDate.now().minusMonths(2).withDayOfMonth(15),
+                java.time.LocalDate.now().minusMonths(2).withDayOfMonth(15),
+                "Assinatura Netflix",
+                null,
+                null,
+                null,
+                "RECURRING_BILL:" + billId + " | Lançamento do custo fixo: Assinatura Netflix"
+        );
+        var futureTx = com.finance.ai.domain.financial.Transaction.create(
+                userId,
+                com.finance.ai.domain.financial.TransactionType.EXPENSE,
+                new BigDecimal("55.90"),
+                java.time.LocalDate.now().plusMonths(1).withDayOfMonth(15),
+                java.time.LocalDate.now().plusMonths(1).withDayOfMonth(15),
+                "Assinatura Netflix",
+                null,
+                null,
+                null,
+                "RECURRING_BILL:" + billId + " | Lançamento do custo fixo: Assinatura Netflix"
+        );
+
         when(recurringBillRepository.findByIdAndUserId(billId, userId)).thenReturn(Optional.of(bill));
+        when(transactionRepository.findAllByUserIdAndNotesStartingWith(userId, "RECURRING_BILL:" + billId))
+                .thenReturn(java.util.List.of(pastTx, futureTx));
 
         useCase.execute(userId, billId);
 
-        // Verifica que deletou as transações no extrato pelo prefixo
-        verify(transactionRepository, times(1)).deleteAllByUserIdAndNotesStartingWith(
-                userId,
-                "RECURRING_BILL:" + billId
-        );
+        // Verifica que removeu apenas a movimentação atual/futura e preservou o histórico passado já pago
+        verify(transactionRepository, times(1)).deleteByIdAndUserId(futureTx.getId(), userId);
+        verify(transactionRepository, never()).deleteByIdAndUserId(pastTx.getId(), userId);
 
         // Verifica que deletou a despesa fixa
         verify(recurringBillRepository, times(1)).deleteByIdAndUserId(billId, userId);

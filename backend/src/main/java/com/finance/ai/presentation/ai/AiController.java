@@ -94,17 +94,20 @@ public class AiController {
         if (bytes.length >= 4 && (bytes[0] & 0xFF) == 0xCA && (bytes[1] & 0xFF) == 0xFE && (bytes[2] & 0xFF) == 0xBA && (bytes[3] & 0xFF) == 0xBE) { // CAFEBABE
             throw new IllegalArgumentException("Arquivo inválido: binários compilados não são permitidos.");
         }
-        if (bytes[0] == 0x23 && bytes[1] == 0x21) { // #!
+        // AMR: #!AMR (verificado antes de bloquear scripts #!)
+        boolean isAmr = bytes.length >= 6 && bytes[0] == '#' && bytes[1] == '!' && bytes[2] == 'A' && bytes[3] == 'M' && bytes[4] == 'R';
+        if (!isAmr && bytes[0] == 0x23 && bytes[1] == 0x21) { // #!
             throw new IllegalArgumentException("Arquivo inválido: scripts de comando não são permitidos.");
         }
 
-        // Verifica se é um dos formatos comuns de áudio:
-        // WAV: RIFF...WAVE
-        boolean isWav = bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F';
+        // Verifica assinatura binária (magic bytes) real de formatos de áudio suportados:
+        // WAV: RIFF....WAVE
+        boolean isWav = bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'A' && bytes[10] == 'V' && bytes[11] == 'E';
         // WebM / Matroska: 1A 45 DF A3
         boolean isWebm = (bytes[0] & 0xFF) == 0x1A && (bytes[1] & 0xFF) == 0x45 && (bytes[2] & 0xFF) == 0xDF && (bytes[3] & 0xFF) == 0xA3;
-        // MP3 ID3v2 ou MPEG Frame Sync
-        boolean isMp3 = (bytes[0] == 'I' && bytes[1] == 'D' && bytes[2] == '3') ||
+        // MP3 ID3v2 ou MPEG/AAC ADTS Frame Sync
+        boolean isMp3OrAac = (bytes[0] == 'I' && bytes[1] == 'D' && bytes[2] == '3') ||
                 ((bytes[0] & 0xFF) == 0xFF && ((bytes[1] & 0xFF) & 0xE0) == 0xE0);
         // OggS
         boolean isOgg = bytes.length >= 4 && bytes[0] == 'O' && bytes[1] == 'g' && bytes[2] == 'g' && bytes[3] == 'S';
@@ -113,11 +116,8 @@ public class AiController {
         // FLAC: fLaC
         boolean isFlac = bytes.length >= 4 && bytes[0] == 'f' && bytes[1] == 'L' && bytes[2] == 'a' && bytes[3] == 'C';
 
-        if (!isWav && !isWebm && !isMp3 && !isOgg && !isM4a && !isFlac) {
-            // Se não bateu nenhum cabeçalho padrão, valida se o content type pelo menos é audio/
-            if (!declaredContentType.toLowerCase().startsWith("audio/")) {
-                throw new IllegalArgumentException("O arquivo enviado não possui assinatura válida de áudio suportado.");
-            }
+        if (!isWav && !isWebm && !isMp3OrAac && !isOgg && !isM4a && !isFlac && !isAmr) {
+            throw new IllegalArgumentException("O arquivo enviado não possui assinatura válida de áudio suportado.");
         }
     }
 }

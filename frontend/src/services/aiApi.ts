@@ -1,6 +1,6 @@
 import { AiExtractionResponse } from '../types/ai';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export async function extractFromTextApi(token: string, text: string): Promise<AiExtractionResponse> {
   const res = await fetch(`${API_BASE_URL}/ai/extract-text`, {
@@ -14,6 +14,7 @@ export async function extractFromTextApi(token: string, text: string): Promise<A
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na extração de texto: ${res.status}`;
     try {
       const body = await res.json();
@@ -45,6 +46,7 @@ export async function extractFromAudioApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na transcrição e extração de áudio: ${res.status}`;
     try {
       const body = await res.json();

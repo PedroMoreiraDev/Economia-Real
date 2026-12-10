@@ -31,6 +31,23 @@ public class MerchantCategoryClassifier {
 
     // Regras determinísticas de mapeamento de palavras-chave/marcas para categorias padrão
     private static final Map<String, List<String>> MERCHANT_RULES = new LinkedHashMap<>();
+    private static final List<KeywordRule> SORTED_KEYWORD_RULES;
+
+    private record KeywordRule(int priority, String category, String normKeyword, Pattern boundaryPattern) {}
+
+    public static final class ClassificationContext {
+        private final List<Category> activeCategories;
+        private final List<String> activeCategoryNames;
+        private final List<IndexedHistoryItem> history;
+
+        private ClassificationContext(List<Category> activeCategories, List<String> activeCategoryNames, List<IndexedHistoryItem> history) {
+            this.activeCategories = activeCategories;
+            this.activeCategoryNames = activeCategoryNames;
+            this.history = history;
+        }
+    }
+
+    private record IndexedHistoryItem(String normalizedCleanDesc, UUID categoryId) {}
 
     static {
         MERCHANT_RULES.put("Compras", List.of(
@@ -135,8 +152,30 @@ public class MerchantCategoryClassifier {
                 "inter invest", "agora", "avenue", "nomad", "binance", "mercado bitcoin",
                 "foxbit", "bitypreco", "tesouro direto"
         ));
+
+        // Ordena por prioridade (Delivery tem precedência sobre termos genéricos como "lanchonete" em "IFOOD *LANCHONETE")
+        // e por especificidade (comprimento decrescente) para evitar sombreamento ("extrafarma" > "extra", "amazon prime" > "amazon")
+        List<KeywordRule> rules = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : MERCHANT_RULES.entrySet()) {
+            String category = entry.getKey();
+            int priority = "Delivery".equals(category) ? 0 : 1;
+            for (String kw : entry.getValue()) {
+                String normKw = normalize(kw);
+                if (!normKw.isBlank()) {
+                    // Palavras curtas (<= 4 chars) exigem fronteira de palavra para evitar falsos positivos por substring
+                    Pattern boundary = normKw.length() <= 4
+                            ? Pattern.compile("(?<![a-z0-9])" + Pattern.quote(normKw) + "(?![a-z0-9])")
+                            : null;
+                    rules.add(new KeywordRule(priority, category, normKw, boundary));
+                }
+            }
+        }
+        rules.sort(Comparator.comparingInt(KeywordRule::priority)
+                .thenComparing(Comparator.comparingInt((KeywordRule r) -> r.normKeyword().length()).reversed()));
+        SORTED_KEYWORD_RULES = List.copyOf(rules);
     }
 
+    private static final int MAX_AI_CACHE_SIZE = 2000;
     private final CategoryRepository categoryRepository;
     private final DefaultCategorySeeder categorySeeder;
     private final TransactionRepository transactionRepository;
@@ -184,6 +223,43 @@ public class MerchantCategoryClassifier {
     }
 
     /**
+     * Pré-carrega categorias e histórico do usuário uma única vez por lote de importação (O(N+M) em vez de O(N*M)).
+     */
+    public ClassificationContext prepareContext(UUID userId, List<Transaction> preloadedTransactions) {
+        List<Category> loadedCategories = categoryRepository.findAllByUserIdOrSystemDefault(userId);
+        if (loadedCategories.isEmpty()) {
+            loadedCategories = categorySeeder.seedDefaultsForUser(userId);
+        }
+        List<String> activeCategoryNames = loadedCategories.stream().map(Category::getName).toList();
+        Set<UUID> validCategoryIds = loadedCategories.stream()
+                .map(Category::getId)
+                .collect(Collectors.toSet());
+
+        List<Transaction> sourceTxs = preloadedTransactions;
+        if (sourceTxs == null && transactionRepository != null) {
+            sourceTxs = transactionRepository.findAllByUserId(userId);
+        }
+
+        List<IndexedHistoryItem> history = new ArrayList<>();
+        if (sourceTxs != null && !sourceTxs.isEmpty()) {
+            sourceTxs.stream()
+                    .filter(tx -> tx.getCategoryId() != null && tx.getDescription() != null)
+                    .filter(tx -> validCategoryIds.contains(tx.getCategoryId()))
+                    .sorted(Comparator.comparing(
+                            (Transaction tx) -> tx.getUpdatedAt() != null ? tx.getUpdatedAt() : tx.getCreatedAt(),
+                            Comparator.nullsLast(Comparator.reverseOrder())
+                    ))
+                    .forEach(tx -> {
+                        String pastClean = normalize(cleanMerchantName(tx.getDescription()));
+                        if (!pastClean.isBlank()) {
+                            history.add(new IndexedHistoryItem(pastClean, tx.getCategoryId()));
+                        }
+                    });
+        }
+        return new ClassificationContext(loadedCategories, activeCategoryNames, history);
+    }
+
+    /**
      * Identifica a categoria da transação a partir da descrição e vincula ao ID da categoria do usuário.
      * Retorna o UUID da categoria identificada ou null caso o estabelecimento seja desconhecido/não identificado.
      */
@@ -191,49 +267,32 @@ public class MerchantCategoryClassifier {
         if (rawDescription == null || rawDescription.isBlank()) {
             return null;
         }
+        return resolveCategoryId(userId, rawDescription, prepareContext(userId, null));
+    }
 
-        List<Category> loadedCategories = categoryRepository.findAllByUserIdOrSystemDefault(userId);
-        if (loadedCategories.isEmpty()) {
-            loadedCategories = categorySeeder.seedDefaultsForUser(userId);
+    public UUID resolveCategoryId(UUID userId, String rawDescription, ClassificationContext context) {
+        if (rawDescription == null || rawDescription.isBlank()) {
+            return null;
         }
-        final List<Category> activeCategories = loadedCategories;
-        final List<String> activeCategoryNames = activeCategories.stream().map(Category::getName).toList();
+
+        final List<Category> activeCategories = context.activeCategories;
+        final List<String> activeCategoryNames = context.activeCategoryNames;
 
         // 0. Inteligência Adaptativa: Checa se o usuário já possui lançamentos anteriores com esse mesmo estabelecimento.
-        // As preferências e ajustes manuais do usuário têm prioridade máxima sobre o catálogo padrão e sobre a IA.
-        if (transactionRepository != null) {
+        if (!context.history.isEmpty()) {
             String currentClean = normalize(cleanMerchantName(rawDescription));
             if (!currentClean.isBlank() && currentClean.length() >= 3) {
-                Set<UUID> validCategoryIds = activeCategories.stream()
-                        .map(Category::getId)
-                        .collect(Collectors.toSet());
-
-                // Ordena histórico pelas movimentações mais recentemente atualizadas ou criadas
-                List<Transaction> pastTxs = transactionRepository.findAllByUserId(userId).stream()
-                        .filter(tx -> tx.getCategoryId() != null && tx.getDescription() != null)
-                        .filter(tx -> validCategoryIds.contains(tx.getCategoryId()))
-                        .sorted(Comparator.comparing(
-                                (Transaction tx) -> tx.getUpdatedAt() != null ? tx.getUpdatedAt() : tx.getCreatedAt(),
-                                Comparator.nullsLast(Comparator.reverseOrder())
-                        ))
-                        .toList();
-
-                // 0.1 Correspondência Exata Prioritária (nome limpo e normalizado idêntico)
-                for (var tx : pastTxs) {
-                    String pastClean = normalize(cleanMerchantName(tx.getDescription()));
-                    if (!pastClean.isBlank() && pastClean.equals(currentClean)) {
-                        log.info("Categoria auto-resolvida por histórico exato do usuário (ajuste mais recente): '{}' -> categoria ID {}", rawDescription, tx.getCategoryId());
-                        return tx.getCategoryId();
+                for (var item : context.history) {
+                    if (item.normalizedCleanDesc().equals(currentClean)) {
+                        log.debug("Categoria auto-resolvida por histórico exato do usuário: categoria ID {}", item.categoryId());
+                        return item.categoryId();
                     }
                 }
-
-                // 0.2 Correspondência Parcial Segura (comprimento mínimo de 4 letras para evitar falsos positivos)
-                for (var tx : pastTxs) {
-                    String pastClean = normalize(cleanMerchantName(tx.getDescription()));
-                    if (!pastClean.isBlank() && pastClean.length() >= 4 && currentClean.length() >= 4) {
-                        if (pastClean.contains(currentClean) || currentClean.contains(pastClean)) {
-                            log.info("Categoria auto-resolvida por histórico parcial do usuário (ajuste mais recente): '{}' -> categoria ID {}", rawDescription, tx.getCategoryId());
-                            return tx.getCategoryId();
+                for (var item : context.history) {
+                    if (item.normalizedCleanDesc().length() >= 4 && currentClean.length() >= 4) {
+                        if (item.normalizedCleanDesc().contains(currentClean) || currentClean.contains(item.normalizedCleanDesc())) {
+                            log.debug("Categoria auto-resolvida por histórico parcial do usuário: categoria ID {}", item.categoryId());
+                            return item.categoryId();
                         }
                     }
                 }
@@ -247,16 +306,26 @@ public class MerchantCategoryClassifier {
         if (suggestedCategoryName == null && aiExtractionPort != null) {
             String cleanName = cleanMerchantName(rawDescription);
             if (!cleanName.isBlank()) {
-                suggestedCategoryName = aiCategoryCache.computeIfAbsent(cleanName.toLowerCase(Locale.ROOT), term -> {
-                    String aiCategory = aiExtractionPort.classifyMerchant(term, activeCategoryNames);
+                // Escopo do cache inclui assinatura das categorias ativas (evita vazamento entre usuários com categorias customizadas)
+                String categoriesSignature = activeCategoryNames.stream()
+                        .map(MerchantCategoryClassifier::normalize)
+                        .sorted()
+                        .collect(Collectors.joining(","));
+                String cacheKey = cleanName.toLowerCase(Locale.ROOT) + "|" + categoriesSignature;
+
+                String cached = aiCategoryCache.get(cacheKey);
+                if (cached != null) {
+                    suggestedCategoryName = cached;
+                } else {
+                    String aiCategory = aiExtractionPort.classifyMerchant(cleanName.toLowerCase(Locale.ROOT), activeCategoryNames);
                     if (aiCategory != null && !aiCategory.isBlank()) {
-                        log.info("Estabelecimento categorizado via IA: '{}' -> '{}'", rawDescription, aiCategory);
-                        return aiCategory;
+                        if (aiCategoryCache.size() >= MAX_AI_CACHE_SIZE) {
+                            aiCategoryCache.clear();
+                        }
+                        aiCategoryCache.put(cacheKey, aiCategory);
+                        suggestedCategoryName = aiCategory;
+                        log.info("Estabelecimento categorizado via IA: -> '{}'", aiCategory);
                     }
-                    return "";
-                });
-                if (suggestedCategoryName.isBlank()) {
-                    suggestedCategoryName = null;
                 }
             }
         }
@@ -280,7 +349,6 @@ public class MerchantCategoryClassifier {
             }
         }
 
-        // Se não encontrou nem mapeou, não preenche automaticamente com categoria genérica
         return null;
     }
 
@@ -296,18 +364,16 @@ public class MerchantCategoryClassifier {
         String cleaned = cleanMerchantName(rawDescription);
         String normalizedCleaned = normalize(cleaned);
 
-        for (Map.Entry<String, List<String>> entry : MERCHANT_RULES.entrySet()) {
-            String category = entry.getKey();
-            for (String keyword : entry.getValue()) {
-                String normKeyword = normalize(keyword);
-                // Busca por correspondência exata ou substring no nome limpo
-                if (normalizedCleaned.contains(normKeyword)) {
-                    return category;
+        for (KeywordRule rule : SORTED_KEYWORD_RULES) {
+            if (rule.boundaryPattern() != null) {
+                if (rule.boundaryPattern().matcher(normalizedCleaned).find()) {
+                    return rule.category();
                 }
+            } else if (normalizedCleaned.contains(rule.normKeyword())) {
+                return rule.category();
             }
         }
 
-        // Não força categoria "Outros" se não tiver certeza de quem é o estabelecimento
         return null;
     }
 

@@ -7,7 +7,7 @@ import {
   PayInvoicePayload 
 } from '../types/card';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 function authHeaders(token: string) {
   return {
@@ -19,6 +19,7 @@ function authHeaders(token: string) {
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = `Erro na API: ${res.status}`;
     try {
       const body = await res.json();

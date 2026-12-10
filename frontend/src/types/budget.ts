@@ -12,6 +12,7 @@ export interface BudgetProgressDto {
   alertThresholdPercentage: number;
   isWarning: boolean;
   isExceeded: boolean;
+  inherited?: boolean;
 }
 
 export interface CreateBudgetPayload {

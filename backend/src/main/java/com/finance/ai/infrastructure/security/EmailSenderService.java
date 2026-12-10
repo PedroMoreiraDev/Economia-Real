@@ -4,9 +4,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.MimeMessage;
@@ -43,6 +45,7 @@ public class EmailSenderService {
     private final String appName;
     private final String brevoApiKey;
     private final String resendApiKey;
+    private final Environment environment;
 
     @Autowired
     public EmailSenderService(
@@ -53,7 +56,8 @@ public class EmailSenderService {
             @Value("${spring.application.name:Economia Real}") String appName,
             @Value("${app.email.brevo-api-key:}") String brevoApiKey,
             @Value("${app.email.resend-api-key:}") String resendApiKey,
-            @Value("${app.email.from-email:nao-responda@economia-real.ia.br}") String fromEmail) {
+            @Value("${app.email.from-email:nao-responda@economia-real.ia.br}") String fromEmail,
+            @Autowired(required = false) Environment environment) {
         this.mailSender = mailSender;
         this.host = host;
         this.username = username;
@@ -61,6 +65,7 @@ public class EmailSenderService {
         this.appName = appName;
         this.brevoApiKey = (brevoApiKey != null) ? brevoApiKey.trim() : "";
         this.resendApiKey = (resendApiKey != null) ? resendApiKey.trim() : "";
+        this.environment = environment;
 
         // Garante remetente com domínio próprio verificado (economia-real.ia.br) para o Resend
         if (fromEmail != null && !fromEmail.isBlank() && !fromEmail.endsWith("@gmail.com")) {
@@ -73,13 +78,25 @@ public class EmailSenderService {
     }
 
     public EmailSenderService(
+            JavaMailSender mailSender,
+            String host,
+            String username,
+            String password,
+            String appName,
+            String brevoApiKey,
+            String resendApiKey,
+            String fromEmail) {
+        this(mailSender, host, username, password, appName, brevoApiKey, resendApiKey, fromEmail, null);
+    }
+
+    public EmailSenderService(
             String host,
             String username,
             String password,
             String appName,
             String brevoApiKey,
             String resendApiKey) {
-        this(null, host, username, password, appName, brevoApiKey, resendApiKey, "nao-responda@economia-real.ia.br");
+        this(null, host, username, password, appName, brevoApiKey, resendApiKey, "nao-responda@economia-real.ia.br", null);
     }
 
     public EmailSenderService(
@@ -90,7 +107,7 @@ public class EmailSenderService {
             String brevoApiKey,
             String resendApiKey,
             String fromEmail) {
-        this(null, host, username, password, appName, brevoApiKey, resendApiKey, fromEmail);
+        this(null, host, username, password, appName, brevoApiKey, resendApiKey, fromEmail, null);
     }
 
     public boolean isConfigured() {
@@ -108,10 +125,24 @@ public class EmailSenderService {
         return !this.resendApiKey.isBlank() || !this.brevoApiKey.isBlank();
     }
 
+    private boolean isLocalOrDevProfile() {
+        if (environment == null) {
+            return false;
+        }
+        for (String profile : environment.getActiveProfiles()) {
+            if ("local".equalsIgnoreCase(profile) || "dev".equalsIgnoreCase(profile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public CompletableFuture<Void> sendVerificationCode(String toEmail, String fullName, String code) {
-        log.info("=================================================================");
-        log.info("📧 [CÓDIGO DE ATIVAÇÃO] E-mail: {} | Código: {}", toEmail, code);
-        log.info("=================================================================");
+        if (isLocalOrDevProfile()) {
+            log.info("📧 [DEV][CÓDIGO DE ATIVAÇÃO] E-mail: {} | Código: {}", toEmail, code);
+        } else {
+            log.info("📧 Enviando código de ativação por e-mail.");
+        }
 
         String subject = "Seu código de ativação na Economia Real: " + code;
         String html = buildEmailTemplate(fullName, code);
@@ -119,9 +150,11 @@ public class EmailSenderService {
     }
 
     public CompletableFuture<Void> sendPasswordResetCode(String toEmail, String fullName, String code) {
-        log.info("=================================================================");
-        log.info("🔑 [RECUPERAÇÃO DE SENHA] E-mail: {} | Código: {}", toEmail, code);
-        log.info("=================================================================");
+        if (isLocalOrDevProfile()) {
+            log.info("🔑 [DEV][RECUPERAÇÃO DE SENHA] E-mail: {} | Código: {}", toEmail, code);
+        } else {
+            log.info("🔑 Enviando código de redefinição de senha por e-mail.");
+        }
 
         String subject = "Código para redefinição de senha: " + code;
         String html = buildResetPasswordEmailTemplate(fullName, code);
@@ -278,7 +311,7 @@ public class EmailSenderService {
           </div>
         </body>
         </html>
-        """.formatted(fullName, code);
+        """.formatted(HtmlUtils.htmlEscape(fullName != null ? fullName : ""), HtmlUtils.htmlEscape(code != null ? code : ""));
     }
 
     private String buildResetPasswordEmailTemplate(String fullName, String code) {
@@ -322,6 +355,6 @@ public class EmailSenderService {
           </div>
         </body>
         </html>
-        """.formatted(fullName, code);
+        """.formatted(HtmlUtils.htmlEscape(fullName != null ? fullName : ""), HtmlUtils.htmlEscape(code != null ? code : ""));
     }
 }

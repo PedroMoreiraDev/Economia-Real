@@ -67,6 +67,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
   const timerRef = useRef<number | null>(null);
   const speechRecognitionRef = useRef<any>(null);
   const speechTranscriptRef = useRef<string>('');
+  const cancelRecordingRef = useRef<boolean>(false);
 
   // Estados de IA e Proposta
   const [isProcessingAi, setIsProcessingAi] = useState(false);
@@ -93,6 +94,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
   // Limpeza de timers, gravador e speech recognition
   useEffect(() => {
     return () => {
+      cancelRecordingRef.current = true;
       isRecordingRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (speechRecognitionRef.current) {
@@ -113,7 +115,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       if (isRecordingRef.current) {
-        stopRecording();
+        stopRecording(true);
       }
       setSuccessFeedback(null);
       setError(null);
@@ -192,6 +194,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
     const text = textToProcess || inputText;
     if (!text.trim() || !token) return;
 
+    cancelRecordingRef.current = false;
     setError(null);
     setSuccessFeedback(null);
     setIsProcessingAi(true);
@@ -209,6 +212,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
   // Processar fala capturada em tempo real pela Web Speech API
   const processRecognizedText = async (text: string) => {
     if (!token) return;
+    cancelRecordingRef.current = false;
     setError(null);
     setSuccessFeedback(null);
     setIsProcessingAi(true);
@@ -242,6 +246,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
       return;
     }
 
+    cancelRecordingRef.current = false;
     setError(null);
     setSuccessFeedback(null);
     audioChunksRef.current = [];
@@ -379,6 +384,11 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
         stream.getTracks().forEach(track => track.stop());
         mediaStreamRef.current = null;
 
+        if (cancelRecordingRef.current) {
+          audioChunksRef.current = [];
+          return;
+        }
+
         const actualMime = recorder.mimeType || selectedMime || 'audio/webm';
         const cleanMime = actualMime.split(';')[0].trim();
         const ext = cleanMime.includes('mp4')
@@ -416,9 +426,10 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
     }
   };
 
-  // Parar gravação de voz
-  const stopRecording = () => {
+  // Parar gravação de voz (cancelOnly=true descarta sem enviar para a IA)
+  const stopRecording = (cancelOnly = false) => {
     if (timerRef.current) clearInterval(timerRef.current);
+    cancelRecordingRef.current = cancelOnly;
     isRecordingRef.current = false;
     setIsRecording(false);
 
@@ -431,8 +442,15 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
       }
       speechRecognitionRef.current = null;
 
+      if (cancelOnly) {
+        speechTranscriptRef.current = '';
+        accumulatedTranscriptRef.current = '';
+        return;
+      }
+
       // Aguarda pequeno intervalo para consolidação do último trecho da transcrição
       setTimeout(() => {
+        if (cancelRecordingRef.current) return;
         const capturedText = speechTranscriptRef.current.trim();
         if (capturedText) {
           processRecognizedText(capturedText);
@@ -447,10 +465,12 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
 
     // Se estava utilizando MediaRecorder
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      try {
-        mediaRecorderRef.current.requestData();
-      } catch (e) {
-        // ignora
+      if (!cancelOnly) {
+        try {
+          mediaRecorderRef.current.requestData();
+        } catch (e) {
+          // ignora
+        }
       }
       mediaRecorderRef.current.stop();
     }
@@ -729,7 +749,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={isRecording ? stopRecording : startRecording}
+                        onClick={() => (isRecording ? stopRecording(false) : startRecording())}
                         className={`relative z-10 w-24 h-24 rounded-full flex items-center justify-center transition-all ${
                           isRecording
                             ? 'bg-[#FF4B4B] text-white shadow-[0_6px_0_0_#EA2B2B] active:translate-y-1'

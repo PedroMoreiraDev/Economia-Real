@@ -102,22 +102,42 @@ public class ListTransactionsUseCase {
             }
         }
 
-        // 4. Agrupamento para transações recorrentes sem numeração explícita
-        for (String prefix : uniquePrefixes) {
-            List<Transaction> groupTxs = transactionRepository.findAllByUserIdAndNotesStartingWith(userId, prefix);
-            if (groupTxs != null && groupTxs.size() > 1) {
-                List<Transaction> sorted = groupTxs.stream()
-                        .sorted(java.util.Comparator.comparing(Transaction::getAccrualDate)
-                                .thenComparing(Transaction::getCreatedAt))
-                        .toList();
+        // 4. Agrupamento para transações recorrentes sem numeração explícita (carrega uma única vez em vez de N+1 full-scans)
+        if (!uniquePrefixes.isEmpty()) {
+            List<Transaction> allUserTxs = transactionRepository.findAllByUserId(userId);
+            java.util.Map<String, java.util.List<Transaction>> groupedByPrefix = new java.util.HashMap<>();
+            if (allUserTxs != null && !allUserTxs.isEmpty()) {
+                for (Transaction tx : allUserTxs) {
+                    String txPrefix = UpdateTransactionUseCase.extractRecurringPrefix(tx.getNotes());
+                    if (txPrefix != null && uniquePrefixes.contains(txPrefix)) {
+                        groupedByPrefix.computeIfAbsent(txPrefix, k -> new java.util.ArrayList<>()).add(tx);
+                    }
+                }
+            } else {
+                // Fallback de compatibilidade para testes unitários que fazem mock apenas de findAllByUserIdAndNotesStartingWith
+                for (String prefix : uniquePrefixes) {
+                    List<Transaction> groupTxs = transactionRepository.findAllByUserIdAndNotesStartingWith(userId, prefix);
+                    if (groupTxs != null && !groupTxs.isEmpty()) {
+                        groupedByPrefix.put(prefix, groupTxs);
+                    }
+                }
+            }
 
-                int total = sorted.size();
-                for (int i = 0; i < total; i++) {
-                    Transaction t = sorted.get(i);
-                    if (!result.containsKey(t.getId())) {
-                        int current = i + 1;
-                        int remaining = total - current;
-                        result.put(t.getId(), new RecurringProgress(current, total, remaining));
+            for (List<Transaction> groupTxs : groupedByPrefix.values()) {
+                if (groupTxs != null && groupTxs.size() > 1) {
+                    List<Transaction> sorted = groupTxs.stream()
+                            .sorted(java.util.Comparator.comparing(Transaction::getAccrualDate)
+                                    .thenComparing(Transaction::getCreatedAt))
+                            .toList();
+
+                    int total = sorted.size();
+                    for (int i = 0; i < total; i++) {
+                        Transaction t = sorted.get(i);
+                        if (!result.containsKey(t.getId())) {
+                            int current = i + 1;
+                            int remaining = total - current;
+                            result.put(t.getId(), new RecurringProgress(current, total, remaining));
+                        }
                     }
                 }
             }

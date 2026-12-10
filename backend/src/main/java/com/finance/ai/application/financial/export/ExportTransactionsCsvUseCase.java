@@ -36,6 +36,16 @@ public class ExportTransactionsCsvUseCase {
             transactions = transactionRepository.findAllByUserIdAndPeriod(authenticatedUserId, startDate, endDate);
         } else {
             transactions = transactionRepository.findAllByUserId(authenticatedUserId);
+            if (startDate != null) {
+                transactions = transactions.stream()
+                        .filter(t -> t.getAccrualDate() != null && !t.getAccrualDate().isBefore(startDate))
+                        .toList();
+            }
+            if (endDate != null) {
+                transactions = transactions.stream()
+                        .filter(t -> t.getAccrualDate() != null && !t.getAccrualDate().isAfter(endDate))
+                        .toList();
+            }
         }
 
         Map<UUID, String> categories = categoryRepository.findAllByUserIdOrSystemDefault(authenticatedUserId).stream()

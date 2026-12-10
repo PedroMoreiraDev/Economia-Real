@@ -1,7 +1,7 @@
 import { BudgetProgressDto, CreateBudgetPayload } from '../types/budget';
 import { TransactionDateMode } from '../types/financial';
 
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export async function fetchBudgetsApi(
   token: string,
@@ -24,6 +24,7 @@ export async function fetchBudgetsApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao carregar orçamentos.');
   }
 
@@ -42,6 +43,7 @@ export async function createOrUpdateBudgetApi(token: string, payload: CreateBudg
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao definir orçamento.';
     try {
       const data = await res.json();
@@ -64,6 +66,7 @@ export async function deleteBudgetApi(token: string, budgetId: string): Promise<
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao excluir orçamento.');
   }
 }
@@ -211,6 +214,7 @@ export async function fetchSpendingLimitsTimelineApi(token: string): Promise<Rec
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao carregar timeline de tetos de gastos.');
   }
 
@@ -236,6 +240,7 @@ export async function saveSpendingLimitApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     let errMessage = 'Erro ao salvar teto de gastos.';
     try {
       const data = await res.json();
@@ -265,6 +270,7 @@ export async function removeSpendingLimitApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao remover teto de gastos.');
   }
 
@@ -289,6 +295,7 @@ export async function syncSpendingLimitsTimelineApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao sincronizar tetos de gastos com o servidor.');
   }
 
@@ -308,6 +315,7 @@ export async function fetchBudgetLocksApi(token: string, month?: string): Promis
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao obter travas de categorias.');
   }
 
@@ -333,6 +341,7 @@ export async function saveBudgetLocksApi(
   });
 
   if (!res.ok) {
+    notifyAuthExpired(res.status);
     throw new Error('Falha ao salvar travas de categorias na nuvem.');
   }
 

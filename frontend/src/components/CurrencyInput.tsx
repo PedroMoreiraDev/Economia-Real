@@ -20,7 +20,7 @@ export function parseRawToCents(val: number | string | undefined | null): number
     if (isNaN(val)) return 0;
     return Math.round(val * 100);
   }
-  const str = val.toString().trim();
+  const str = val.toString().replace(/R\$\s*/gi, '').trim();
   if (!str) return 0;
 
   // Se já tem vírgula brasileira (ex: "176,50" ou "1.250,50")
@@ -67,6 +67,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({
   className = '',
   disabled,
   placeholder = '0,00',
+  onFocus,
   ...restProps
 }) => {
   const [displayValue, setDisplayValue] = useState<string>(() => {
@@ -97,8 +98,8 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({
     // Posiciona o cursor sempre no final para digitação fluida da maquininha
     const len = e.target.value.length;
     e.target.setSelectionRange(len, len);
-    if (restProps.onFocus) {
-      restProps.onFocus(e);
+    if (onFocus) {
+      onFocus(e);
     }
   };
 
@@ -149,18 +150,26 @@ export const InlineCurrencyInput: React.FC<InlineCurrencyInputProps> = ({
     centsToFormattedBrl(parseRawToCents(initialValue))
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef<boolean>(false);
 
   useEffect(() => {
     setDisplayValue(centsToFormattedBrl(parseRawToCents(initialValue)));
   }, [initialValue]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    cancelledRef.current = false;
     const digitsOnly = e.target.value.replace(/\D/g, '');
     const cents = digitsOnly ? parseInt(digitsOnly, 10) : 0;
     setDisplayValue(centsToFormattedBrl(cents));
   };
 
   const handleBlur = () => {
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      setDisplayValue(centsToFormattedBrl(parseRawToCents(initialValue)));
+      return;
+    }
+
     const digitsOnly = displayValue.replace(/\D/g, '');
     const cents = digitsOnly ? parseInt(digitsOnly, 10) : 0;
     const finalValue = cents / 100;
@@ -175,8 +184,10 @@ export const InlineCurrencyInput: React.FC<InlineCurrencyInputProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      cancelledRef.current = false;
       inputRef.current?.blur();
     } else if (e.key === 'Escape') {
+      cancelledRef.current = true;
       setDisplayValue(centsToFormattedBrl(parseRawToCents(initialValue)));
       inputRef.current?.blur();
     }

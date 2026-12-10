@@ -21,9 +21,9 @@ public class InstallmentDetector {
             int end
     ) {}
 
-    // Padrão que detecta "3/5", "03/05", "(3/5)", "3 de 5", "parc 3/5", "parcela 3/5"
+    // Padrão que detecta "3/5", "03/05", "(3/5)", "3 de 5", "parc 3/5", "parcela 3/5" com fronteiras de dígito
     private static final Pattern PATTERN = Pattern.compile(
-            "(?i)(?:\\b(?:parcela|parc\\.?)\\s*)?\\(?(\\d{1,2})\\s*(?:/|\\s+de\\s+)\\s*(\\d{1,2})\\)?",
+            "(?i)(?:\\b(?:parcela|parc\\.?)\\s*)?(?<!\\d)\\(?(\\d{1,2})\\s*(?:/|\\s+de\\s+)\\s*(\\d{1,2})\\)?(?!\\d)",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -32,19 +32,21 @@ public class InstallmentDetector {
             "\\d{1,2}/\\d{1,2}/\\d{2,4}"
     );
 
+    // Palavras imediatamente anteriores que indicam data/competência e não parcela (ex: "COMPRA DEBITO 04/11", "REF 03/26", "DIA 04/11")
+    private static final Pattern DATE_CONTEXT_PREFIX = Pattern.compile(
+            "(?i)(?:\\b(?:dia|data|em|ref\\.?|competencia|competência|debito|débito|pix|ted|doc|saque|extrato|ate|até)\\s*)$"
+    );
+
     public Optional<InstallmentMatch> detect(String description) {
         if (description == null || description.isBlank()) {
             return Optional.empty();
         }
 
-        // Se a descrição contém uma data completa dd/mm/aaaa ou dd/mm/aa, precisamos ter cuidado
-        // para não casar a data como se fosse parcela
+        // Coleta TODOS os spans de datas completas dd/mm/aaaa ou dd/mm/aa na descrição
+        java.util.List<int[]> dateSpans = new java.util.ArrayList<>();
         Matcher dateMatcher = DATE_WITH_YEAR_PATTERN.matcher(description);
-        int dateStart = -1;
-        int dateEnd = -1;
-        if (dateMatcher.find()) {
-            dateStart = dateMatcher.start();
-            dateEnd = dateMatcher.end();
+        while (dateMatcher.find()) {
+            dateSpans.add(new int[]{dateMatcher.start(), dateMatcher.end()});
         }
 
         Matcher matcher = PATTERN.matcher(description);
@@ -52,14 +54,31 @@ public class InstallmentDetector {
             int matchStart = matcher.start();
             int matchEnd = matcher.end();
 
-            // Se o match estiver dentro de uma data completa com ano (ex: 15/10/2026), ignore
-            if (dateStart != -1 && matchStart >= dateStart && matchEnd <= dateEnd) {
+            // Se o match estiver dentro de qualquer data completa com ano (ex: 15/10/2026), ignore
+            boolean insideFullDate = false;
+            for (int[] span : dateSpans) {
+                if (matchStart >= span[0] && matchEnd <= span[1]) {
+                    insideFullDate = true;
+                    break;
+                }
+            }
+            if (insideFullDate) {
                 continue;
             }
 
             // Verifica se logo após o match vem uma barra com mais dígitos (ex: "15/10/24")
             if (matchEnd < description.length() && description.charAt(matchEnd) == '/') {
                 continue;
+            }
+
+            // Se o match não tem prefixo explícito "parc"/"parcela", ignora se precedido por contexto típico de data (ex: "DEBITO 04/11", "REF 03/26")
+            String matchedText = description.substring(matchStart, matchEnd).toLowerCase();
+            boolean explicitInstallment = matchedText.contains("parc");
+            if (!explicitInstallment) {
+                String beforeText = description.substring(0, matchStart);
+                if (DATE_CONTEXT_PREFIX.matcher(beforeText).find()) {
+                    continue;
+                }
             }
 
             String currentStr = matcher.group(1);

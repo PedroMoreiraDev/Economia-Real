@@ -91,8 +91,9 @@ public class EmailValidationService {
         env.put("com.sun.jndi.dns.timeout.initial", "1500"); // 1.5s timeout
         env.put("com.sun.jndi.dns.timeout.retries", "1");
 
+        DirContext ictx = null;
         try {
-            DirContext ictx = new InitialDirContext(env);
+            ictx = new InitialDirContext(env);
             Attributes attrs = ictx.getAttributes(domain, new String[]{"MX", "A"});
             Attribute attr = attrs.get("MX");
 
@@ -104,12 +105,20 @@ public class EmailValidationService {
                 }
             }
         } catch (NamingException e) {
-            log.warn("Falha na consulta DNS MX para o domínio {}: {}", domain, e.getMessage());
+            String message = e.getMessage() != null ? e.getMessage() : "";
+            log.warn("Falha na consulta DNS MX para o domínio {}: {}", domain, message);
             // Se o domínio for explicitamente desconhecido (NameNotFoundException)
-            if (e.getClass().getSimpleName().contains("NameNotFoundException") || e.getMessage().contains("DNS name not found")) {
+            if (e.getClass().getSimpleName().contains("NameNotFoundException") || message.contains("DNS name not found")) {
                 throw new IllegalArgumentException("O domínio @" + domain + " não existe. Verifique se digitou o e-mail corretamente.");
             }
             // Em caso de timeout de rede do provedor de DNS local, permitimos para não bloquear usuários em falhas transitórias
+        } finally {
+            if (ictx != null) {
+                try {
+                    ictx.close();
+                } catch (NamingException ignored) {
+                }
+            }
         }
     }
 }

@@ -13,3 +13,12 @@ function resolveApiBaseUrl(): string {
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
+
+/**
+ * Dispara o evento global de sessão expirada quando qualquer serviço autenticado recebe HTTP 401.
+ */
+export function notifyAuthExpired(status: number): void {
+  if (status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('auth:expired'));
+  }
+}

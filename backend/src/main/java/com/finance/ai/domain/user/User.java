@@ -15,7 +15,7 @@ public class User {
 
     private final UUID id;
     private final String email;
-    private final String fullName;
+    private String fullName;
     private String passwordHash;
     private boolean emailVerified;
     private String verificationCode;
@@ -97,7 +97,7 @@ public class User {
      */
     public void verifyEmail(String code) {
         if (this.emailVerified) {
-            return;
+            throw new IllegalStateException("Esta conta já foi verificada. Faça login utilizando seu e-mail e senha.");
         }
 
         if (this.verificationCodeExpiresAt != null && Instant.now().isAfter(this.verificationCodeExpiresAt)) {
@@ -135,6 +135,28 @@ public class User {
      * Atualiza o código de verificação para reenvio e zera o contador de tentativas.
      */
     public void renewVerificationCode(String newCode, Instant newExpiresAt) {
+        this.verificationCode = newCode;
+        this.verificationCodeExpiresAt = newExpiresAt;
+        this.verificationAttempts = 0;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Atualiza nome, hash de senha e código de verificação de um cadastro ainda não verificado,
+     * prevenindo account pre-hijacking.
+     */
+    public void updatePendingRegistration(String fullName, String newPasswordHash, String newCode, Instant newExpiresAt) {
+        if (this.emailVerified) {
+            throw new IllegalStateException("Não é possível sobrescrever cadastro de uma conta já verificada.");
+        }
+        if (fullName == null || fullName.isBlank()) {
+            throw new IllegalArgumentException("Nome completo é obrigatório.");
+        }
+        if (newPasswordHash == null || newPasswordHash.isBlank()) {
+            throw new IllegalArgumentException("Hash de senha é obrigatório.");
+        }
+        this.fullName = fullName.trim();
+        this.passwordHash = newPasswordHash;
         this.verificationCode = newCode;
         this.verificationCodeExpiresAt = newExpiresAt;
         this.verificationAttempts = 0;

@@ -76,14 +76,36 @@ class UpdateRecurringBillUseCaseTest {
         when(categoryRepository.findByIdAndUserId(newCatId, userId)).thenReturn(Optional.of(mock(Category.class)));
         when(recurringBillRepository.save(any(RecurringBill.class))).thenAnswer(i -> i.getArgument(0));
 
-        // Simula duas transações geradas: uma no mês atual (outubro) e uma no mês futuro (novembro)
+        // Simula três transações geradas: uma em mês passado (deve permanecer intacta), uma no mês atual e uma no mês futuro
+        LocalDate pastDate = LocalDate.now().minusMonths(1).withDayOfMonth(10);
+        LocalDate currentDate = LocalDate.now().withDayOfMonth(10);
+        LocalDate futureDate = LocalDate.now().plusMonths(1).withDayOfMonth(10);
+
+        var txMonthPast = new Transaction(
+                UUID.randomUUID(),
+                userId,
+                TransactionType.EXPENSE,
+                new BigDecimal("99.90"),
+                pastDate,
+                pastDate,
+                "Internet 300MB",
+                null,
+                null,
+                oldCatId,
+                TransactionStatus.COMPLETED,
+                TransactionOrigin.MANUAL,
+                "RECURRING_BILL:" + billId + " - Lançamento da despesa fixa: Internet 300MB",
+                Instant.now(),
+                Instant.now()
+        );
+
         var txMonthCurrent = new Transaction(
                 UUID.randomUUID(),
                 userId,
                 TransactionType.EXPENSE,
                 new BigDecimal("99.90"),
-                LocalDate.of(2026, 10, 10),
-                LocalDate.of(2026, 10, 10),
+                currentDate,
+                currentDate,
                 "Internet 300MB",
                 null,
                 null,
@@ -100,8 +122,8 @@ class UpdateRecurringBillUseCaseTest {
                 userId,
                 TransactionType.EXPENSE,
                 new BigDecimal("99.90"),
-                LocalDate.of(2026, 11, 10),
-                LocalDate.of(2026, 11, 10),
+                futureDate,
+                futureDate,
                 "Internet 300MB",
                 null,
                 null,
@@ -114,7 +136,7 @@ class UpdateRecurringBillUseCaseTest {
         );
 
         when(transactionRepository.findAllByUserIdAndNotesStartingWith(userId, "RECURRING_BILL:" + billId))
-                .thenReturn(List.of(txMonthCurrent, txMonthFuture));
+                .thenReturn(List.of(txMonthPast, txMonthCurrent, txMonthFuture));
 
         var cmd = new UpdateRecurringBillCommand(
                 "Internet Fibra 600MB",
@@ -133,31 +155,33 @@ class UpdateRecurringBillUseCaseTest {
         assertThat(response.amount()).isEqualByComparingTo(new BigDecimal("129.90"));
         assertThat(response.dayOfMonth()).isEqualTo(20);
 
-        // Verifica que ambas as transações foram salvas com os novos dados
+        // Verifica que apenas mês atual e futuro foram atualizados (mês passado preservado intacto)
         ArgumentCaptor<Transaction> captor = ArgumentCaptor.forClass(Transaction.class);
         verify(transactionRepository, times(2)).save(captor.capture());
 
         List<Transaction> updatedTxs = captor.getAllValues();
-        Transaction updatedOct = updatedTxs.stream()
-                .filter(t -> t.getAccrualDate().getMonthValue() == 10)
+        assertThat(updatedTxs).noneMatch(t -> t.getId().equals(txMonthPast.getId()));
+
+        Transaction updatedCurrent = updatedTxs.stream()
+                .filter(t -> t.getId().equals(txMonthCurrent.getId()))
                 .findFirst().orElseThrow();
-        Transaction updatedNov = updatedTxs.stream()
-                .filter(t -> t.getAccrualDate().getMonthValue() == 11)
+        Transaction updatedFuture = updatedTxs.stream()
+                .filter(t -> t.getId().equals(txMonthFuture.getId()))
                 .findFirst().orElseThrow();
 
-        // Validação da transação de Outubro
-        assertThat(updatedOct.getDescription()).isEqualTo("Internet Fibra 600MB");
-        assertThat(updatedOct.getAmount()).isEqualByComparingTo(new BigDecimal("129.90"));
-        assertThat(updatedOct.getCategoryId()).isEqualTo(newCatId);
-        assertThat(updatedOct.getAccrualDate()).isEqualTo(LocalDate.of(2026, 10, 20));
-        assertThat(updatedOct.getNotes()).contains("RECURRING_BILL:" + billId);
+        // Validação da transação do mês atual
+        assertThat(updatedCurrent.getDescription()).isEqualTo("Internet Fibra 600MB");
+        assertThat(updatedCurrent.getAmount()).isEqualByComparingTo(new BigDecimal("129.90"));
+        assertThat(updatedCurrent.getCategoryId()).isEqualTo(newCatId);
+        assertThat(updatedCurrent.getAccrualDate()).isEqualTo(currentDate.withDayOfMonth(20));
+        assertThat(updatedCurrent.getNotes()).contains("RECURRING_BILL:" + billId);
 
-        // Validação da transação de Novembro (mês futuro)
-        assertThat(updatedNov.getDescription()).isEqualTo("Internet Fibra 600MB");
-        assertThat(updatedNov.getAmount()).isEqualByComparingTo(new BigDecimal("129.90"));
-        assertThat(updatedNov.getCategoryId()).isEqualTo(newCatId);
-        assertThat(updatedNov.getAccrualDate()).isEqualTo(LocalDate.of(2026, 11, 20));
-        assertThat(updatedNov.getNotes()).contains("RECURRING_BILL:" + billId);
+        // Validação da transação do mês futuro
+        assertThat(updatedFuture.getDescription()).isEqualTo("Internet Fibra 600MB");
+        assertThat(updatedFuture.getAmount()).isEqualByComparingTo(new BigDecimal("129.90"));
+        assertThat(updatedFuture.getCategoryId()).isEqualTo(newCatId);
+        assertThat(updatedFuture.getAccrualDate()).isEqualTo(futureDate.withDayOfMonth(20));
+        assertThat(updatedFuture.getNotes()).contains("RECURRING_BILL:" + billId);
     }
 
     @Test
