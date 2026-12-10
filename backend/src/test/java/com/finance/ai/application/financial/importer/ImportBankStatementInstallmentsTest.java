@@ -219,4 +219,59 @@ class ImportBankStatementInstallmentsTest {
         assertThat(prefix6).isNotNull();
         assertThat(prefix5).isEqualTo(prefix6);
     }
+
+    @Test
+    @DisplayName("Centavo residual: 1ª parcela R$ 118,34 projeta 2/3 e 3/3; ao importar 2/3 real de R$ 118,33, concilia in-place sem duplicar em Dez ou Jan")
+    void shouldReconcileResidualCentDifferenceAcrossInstallmentsWithoutDuplicating() throws IOException {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var account = Account.create(userId, "Conta Principal", AccountType.CHECKING, BigDecimal.ZERO);
+
+        java.util.Map<UUID, Transaction> store = new java.util.LinkedHashMap<>();
+        when(accountRepository.findByIdAndUserId(accountId, userId)).thenReturn(Optional.of(account));
+        when(transactionRepository.findAllByUserId(userId)).thenAnswer(inv -> new java.util.ArrayList<>(store.values()));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+            Transaction tx = inv.getArgument(0);
+            store.put(tx.getId(), tx);
+            return tx;
+        });
+        when(importBatchRepository.save(any(ImportBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 1ª fatura: Inditex 1/3 em 29/11/2026 de R$ 118,34 (centavo residual na 1ª parcela)
+        String novOfx = """
+                <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261129000000[-3:BRT]</DTPOSTED><TRNAMT>-118.34</TRNAMT><FITID>fit-1</FITID><MEMO>Inditex Brasil - Parcela 1/3</MEMO></STMTTRN>
+                </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+                """;
+        var first = importUseCase.execute(userId, accountId, "Nubank_2026-12-13.ofx", novOfx.getBytes(StandardCharsets.UTF_8), true);
+        assertThat(first.importedCount()).isEqualTo(3);
+        assertThat(store).hasSize(3);
+
+        // 2ª fatura: Inditex 2/3 real em 06/12/2026 de R$ 118,33 (1 centavo a menos!)
+        String decOfx = """
+                <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261206000000[-3:BRT]</DTPOSTED><TRNAMT>-118.33</TRNAMT><FITID>fit-2</FITID><MEMO>Inditex Brasil - Parcela 2/3</MEMO></STMTTRN>
+                </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+                """;
+        var second = importUseCase.execute(userId, accountId, "Nubank_2027-01-13.ofx", decOfx.getBytes(StandardCharsets.UTF_8), true);
+        assertThat(second.importedCount()).isEqualTo(0);
+        assertThat(second.skippedCount()).isEqualTo(1);
+
+        // Deve continuar com EXATAMENTE 3 parcelas (1/3, 2/3, 3/3) — ZERO duplicação em Dez ou Jan!
+        assertThat(store).hasSize(3);
+        var sorted = store.values().stream()
+                .sorted(java.util.Comparator.comparing(Transaction::getAccrualDate))
+                .toList();
+
+        // 1/3 preservada como R$ 118,34 em 29/11
+        assertThat(sorted.get(0).getAccrualDate()).isEqualTo(LocalDate.of(2026, 11, 29));
+        assertThat(sorted.get(0).getAmount()).isEqualByComparingTo("118.34");
+        // 2/3 conciliada para R$ 118,33 em 06/12
+        assertThat(sorted.get(1).getAccrualDate()).isEqualTo(LocalDate.of(2026, 12, 6));
+        assertThat(sorted.get(1).getAmount()).isEqualByComparingTo("118.33");
+        assertThat(sorted.get(1).getNotes()).contains("Conciliado com fatura");
+        // 3/3 atualizada in-place para R$ 118,33 em 06/01/2027 (sem duplicar!)
+        assertThat(sorted.get(2).getAccrualDate()).isEqualTo(LocalDate.of(2027, 1, 6));
+        assertThat(sorted.get(2).getAmount()).isEqualByComparingTo("118.33");
+    }
 }

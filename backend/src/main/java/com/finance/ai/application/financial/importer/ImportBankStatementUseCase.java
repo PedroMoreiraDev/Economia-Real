@@ -24,6 +24,9 @@ import java.util.UUID;
 @Service
 public class ImportBankStatementUseCase {
 
+    // Tolerância de arredondamento de centavos entre a 1ª parcela (resíduo) e as demais parcelas (ex: 118,34 vs 118,33)
+    private static final BigDecimal INSTALLMENT_CENT_TOLERANCE = new BigDecimal("0.10");
+
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final ImportBatchRepository importBatchRepository;
@@ -103,7 +106,7 @@ public class ImportBankStatementUseCase {
         // Carrega transações existentes do usuário para deduplicação inteligente e conciliação de parcelas
         var existingTransactions = transactionRepository.findAllByUserId(userId);
         Set<String> existingSignatures = new HashSet<>();
-        java.util.Map<String, Transaction> existingInstallmentMap = new java.util.HashMap<>();
+        java.util.Map<String, java.util.List<Transaction>> existingInstallmentsByBaseKey = new java.util.HashMap<>();
 
         for (var tx : existingTransactions) {
             if (targetAccountId.equals(tx.getAccountId()) || tx.getAccountId() == null) {
@@ -111,13 +114,13 @@ public class ImportBankStatementUseCase {
                 String sig = tx.getAccrualDate() + "|" + tx.getAmount() + "|" + tx.getDescription().toLowerCase().trim();
                 existingSignatures.add(sig);
 
-                // Assinatura canônica de parcela: ano-mês|valor|cleanMerchant|parcela/total
+                // Chave base de parcela (sem valor exato, para tolerar diferença de centavo residual entre 1ª e demais parcelas)
                 var matchOpt = installmentDetector.detect(tx.getDescription());
                 if (matchOpt.isPresent()) {
                     var m = matchOpt.get();
                     var ym = java.time.YearMonth.from(tx.getAccrualDate());
-                    String canonicalSig = ym + "|" + tx.getAmount() + "|" + m.cleanMerchant() + "|" + m.current() + "/" + m.total();
-                    existingInstallmentMap.put(canonicalSig, tx);
+                    String baseKey = buildInstallmentBaseKey(ym, m.cleanMerchant(), m.current(), m.total());
+                    existingInstallmentsByBaseKey.computeIfAbsent(baseKey, k -> new java.util.ArrayList<>()).add(tx);
                 }
             }
         }
@@ -158,14 +161,14 @@ public class ImportBankStatementUseCase {
                     ? installmentDetector.detect(item.description())
                     : java.util.Optional.<InstallmentDetector.InstallmentMatch>empty();
 
-            String canonicalSig = null;
+            String installmentBaseKey = null;
             UUID recurringGroupId = null;
             if (itemMatchOpt.isPresent()) {
                 var m = itemMatchOpt.get();
                 var ym = java.time.YearMonth.from(item.date());
-                canonicalSig = ym + "|" + item.amount() + "|" + m.cleanMerchant() + "|" + m.current() + "/" + m.total();
+                installmentBaseKey = buildInstallmentBaseKey(ym, m.cleanMerchant(), m.current(), m.total());
                 if (m.total() > 1 && type == TransactionType.EXPENSE) {
-                    String groupKey = m.cleanMerchant() + "|" + m.total() + "|" + item.amount();
+                    String groupKey = m.cleanMerchant() + "|" + m.total();
                     recurringGroupId = batchRecurringGroupIds.computeIfAbsent(
                             groupKey,
                             k -> resolveRecurringGroupId(existingTransactions, m, item.amount(), UUID.randomUUID())
@@ -174,22 +177,25 @@ public class ImportBankStatementUseCase {
             }
 
             boolean isExactDuplicate = existingSignatures.contains(itemSig);
-            boolean isInstallmentDuplicate = canonicalSig != null && existingInstallmentMap.containsKey(canonicalSig);
+            Transaction matchedExistingInstallment = (installmentBaseKey != null)
+                    ? findMatchingInstallment(existingInstallmentsByBaseKey, installmentBaseKey, item.amount())
+                    : null;
+            boolean isInstallmentDuplicate = matchedExistingInstallment != null;
 
             if (isExactDuplicate || isInstallmentDuplicate) {
                 // Lançamento já existe no banco de dados para este mês!
                 skippedCount++;
 
-                // Se era uma projeção automática prévia do mês anterior, atualiza para lançamento oficial com a data exata da fatura
+                // Se era uma projeção automática prévia do mês anterior, atualiza para lançamento oficial com data e valor reais da fatura
                 if (isInstallmentDuplicate) {
-                    var existingTx = existingInstallmentMap.get(canonicalSig);
+                    var existingTx = matchedExistingInstallment;
                     if (existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente")) {
                         String notesPrefix = (recurringGroupId != null)
                                 ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
                                 : "";
                         var updated = existingTx.withUpdates(
                                 existingTx.getType(),
-                                existingTx.getAmount(),
+                                item.amount(),
                                 item.date(),
                                 item.date(),
                                 item.description(),
@@ -199,7 +205,7 @@ public class ImportBankStatementUseCase {
                                 notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "") + " [Conciliado com fatura]"
                         );
                         transactionRepository.save(updated);
-                        existingInstallmentMap.put(canonicalSig, updated);
+                        replaceInInstallmentBucket(existingInstallmentsByBaseKey, installmentBaseKey, existingTx.getId(), updated);
                     }
                 }
             } else {
@@ -224,8 +230,8 @@ public class ImportBankStatementUseCase {
 
                 transactionRepository.save(transaction);
                 existingSignatures.add(itemSig);
-                if (canonicalSig != null) {
-                    existingInstallmentMap.put(canonicalSig, transaction);
+                if (installmentBaseKey != null) {
+                    existingInstallmentsByBaseKey.computeIfAbsent(installmentBaseKey, k -> new java.util.ArrayList<>()).add(transaction);
                 }
                 importedCount++;
             }
@@ -241,11 +247,32 @@ public class ImportBankStatementUseCase {
                         java.time.LocalDate futureDate = item.date().plusMonths(monthsAhead);
                         String futureDesc = installmentDetector.generateNextInstallmentDescription(item.description(), m, p);
                         var futureYm = java.time.YearMonth.from(futureDate);
-                        String futureCanonicalSig = futureYm + "|" + item.amount() + "|" + m.cleanMerchant() + "|" + p + "/" + m.total();
+                        String futureBaseKey = buildInstallmentBaseKey(futureYm, m.cleanMerchant(), p, m.total());
                         String futureExactSig = futureDate + "|" + item.amount() + "|" + futureDesc.toLowerCase().trim();
 
-                        // Prevenção de duplicidade: só projeta se a parcela daquele mês futuro ainda NÃO existir!
-                        if (!existingInstallmentMap.containsKey(futureCanonicalSig) && !existingSignatures.contains(futureExactSig)) {
+                        Transaction existingFuture = findMatchingInstallment(existingInstallmentsByBaseKey, futureBaseKey, item.amount());
+
+                        if (existingFuture != null) {
+                            // Já existe parcela projetada neste mês futuro: se houver diferença de centavo/data, atualiza in-place sem duplicar
+                            boolean isProjectedFuture = existingFuture.getNotes() != null && existingFuture.getNotes().contains("projetada automaticamente");
+                            boolean amountDiffers = existingFuture.getAmount().compareTo(item.amount()) != 0;
+                            boolean dateDiffers = !existingFuture.getAccrualDate().equals(futureDate);
+                            if (isProjectedFuture && (amountDiffers || dateDiffers)) {
+                                var updatedFuture = existingFuture.withUpdates(
+                                        existingFuture.getType(),
+                                        item.amount(),
+                                        futureDate,
+                                        futureDate,
+                                        existingFuture.getDescription(),
+                                        existingFuture.getAccountId(),
+                                        existingFuture.getDestinationAccountId(),
+                                        existingFuture.getCategoryId(),
+                                        existingFuture.getNotes()
+                                );
+                                transactionRepository.save(updatedFuture);
+                                replaceInInstallmentBucket(existingInstallmentsByBaseKey, futureBaseKey, existingFuture.getId(), updatedFuture);
+                            }
+                        } else if (!existingSignatures.contains(futureExactSig)) {
                             String futureNotesPrefix = (recurringGroupId != null)
                                     ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + p + "/" + m.total() + ") | "
                                     : "";
@@ -266,7 +293,7 @@ public class ImportBankStatementUseCase {
 
                             transactionRepository.save(futureTx);
                             existingSignatures.add(futureExactSig);
-                            existingInstallmentMap.put(futureCanonicalSig, futureTx);
+                            existingInstallmentsByBaseKey.computeIfAbsent(futureBaseKey, k -> new java.util.ArrayList<>()).add(futureTx);
                             importedCount++;
                         }
                     }
@@ -340,6 +367,54 @@ public class ImportBankStatementUseCase {
                 referenceMonth,
                 referenceMonthDisplay
         );
+    }
+
+    private String buildInstallmentBaseKey(java.time.YearMonth ym, String cleanMerchant, int current, int total) {
+        return ym + "|" + cleanMerchant + "|" + current + "/" + total;
+    }
+
+    private Transaction findMatchingInstallment(java.util.Map<String, java.util.List<Transaction>> map,
+                                                String baseKey,
+                                                BigDecimal amount) {
+        var bucket = map.get(baseKey);
+        if (bucket == null || bucket.isEmpty()) {
+            return null;
+        }
+        // 1º: preferência por valor exato
+        for (Transaction tx : bucket) {
+            if (tx.getAmount().compareTo(amount) == 0) {
+                return tx;
+            }
+        }
+        // 2º: tolerância de arredondamento de centavos (ex.: 1ª parcela R$ 118,34 vs 2ª parcela R$ 118,33)
+        Transaction fallback = null;
+        for (Transaction tx : bucket) {
+            if (tx.getAmount().subtract(amount).abs().compareTo(INSTALLMENT_CENT_TOLERANCE) <= 0) {
+                if (tx.getNotes() != null && tx.getNotes().contains("projetada automaticamente")) {
+                    return tx;
+                }
+                if (fallback == null) {
+                    fallback = tx;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private void replaceInInstallmentBucket(java.util.Map<String, java.util.List<Transaction>> map,
+                                            String baseKey,
+                                            UUID targetId,
+                                            Transaction replacement) {
+        var bucket = map.get(baseKey);
+        if (bucket == null) {
+            return;
+        }
+        for (int i = 0; i < bucket.size(); i++) {
+            if (bucket.get(i).getId().equals(targetId)) {
+                bucket.set(i, replacement);
+                return;
+            }
+        }
     }
 
     private boolean isCardFileName(String name) {
