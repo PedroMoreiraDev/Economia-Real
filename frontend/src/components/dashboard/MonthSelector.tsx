@@ -1,9 +1,12 @@
 import React from 'react';
-import { Calendar, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, RefreshCw, Receipt } from 'lucide-react';
+import { TransactionDateMode } from '../../types/financial';
 
 export interface MonthSelectorProps {
   selectedMonth: string;
   isCurrentMonth: boolean;
+  dateMode: TransactionDateMode;
+  onChangeDateMode: (mode: TransactionDateMode) => void;
   formatMonthLabel: (month: string) => string;
   getCurrentMonthStr: () => string;
   onPrevMonth: () => void;
@@ -15,6 +18,8 @@ export interface MonthSelectorProps {
 export const MonthSelector: React.FC<MonthSelectorProps> = ({
   selectedMonth,
   isCurrentMonth,
+  dateMode,
+  onChangeDateMode,
   formatMonthLabel,
   getCurrentMonthStr,
   onPrevMonth,
@@ -56,8 +61,43 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
         </div>
       </div>
 
-      {/* Lado Direito: Controles de Navegação */}
-      <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full md:w-auto">
+      {/* Lado Direito: Alternância de Critério de Data + Navegação */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 w-full md:w-auto">
+        {/* Seletor discreto: Vencimento da Fatura (padrão) vs. Data do Gasto */}
+        <div
+          className="inline-flex items-center p-1 rounded-xl bg-[#EFECE3] dark:bg-[#0A1D17] border border-[#D5CFC0] dark:border-[#214E3E] self-start sm:self-auto"
+          role="group"
+          aria-label="Critério de visualização por data"
+        >
+          <button
+            type="button"
+            onClick={() => onChangeDateMode('SETTLEMENT')}
+            title="Agrupa compras de cartão pelo mês de vencimento da fatura (padrão)"
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              dateMode === 'SETTLEMENT'
+                ? 'bg-[#102D25] text-[#FAF8F4] shadow-xs'
+                : 'text-[#355248] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#FAF8F4]'
+            }`}
+          >
+            <Receipt className="h-3 w-3 shrink-0" />
+            <span>Venc. da Fatura</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeDateMode('ACCRUAL')}
+            title="Agrupa lançamentos pelo dia em que a compra ou gasto aconteceu"
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+              dateMode === 'ACCRUAL'
+                ? 'bg-[#102D25] text-[#FAF8F4] shadow-xs'
+                : 'text-[#355248] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#FAF8F4]'
+            }`}
+          >
+            <Calendar className="h-3 w-3 shrink-0" />
+            <span>Data do Gasto</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onPrevMonth}
@@ -101,6 +141,7 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
             <span className="hidden xs:inline sm:inline">Mês Atual</span>
           </button>
         )}
+        </div>
       </div>
     </div>
   );

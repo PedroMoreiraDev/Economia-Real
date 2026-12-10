@@ -8,6 +8,7 @@ import com.finance.ai.application.financial.GetFinancialSummaryUseCase;
 import com.finance.ai.application.financial.ListTransactionsUseCase;
 import com.finance.ai.application.financial.BatchUpdateTransactionCategoryUseCase;
 import com.finance.ai.domain.financial.Transaction;
+import com.finance.ai.domain.financial.TransactionDateMode;
 import com.finance.ai.domain.financial.TransactionType;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -84,15 +85,18 @@ public class TransactionController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista transações do usuário autenticado com filtro opcional por data")
+    @Operation(summary = "Lista transações do usuário autenticado com filtro opcional por data (gasto ou vencimento da fatura)")
     public ResponseEntity<List<TransactionResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "dateMode", required = false, defaultValue = "ACCRUAL") TransactionDateMode dateMode) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var transactions = listTransactionsUseCase.execute(user.userId(), startDate, endDate);
+        var transactions = (dateMode == TransactionDateMode.SETTLEMENT)
+                ? listTransactionsUseCase.execute(user.userId(), startDate, endDate, TransactionDateMode.SETTLEMENT)
+                : listTransactionsUseCase.execute(user.userId(), startDate, endDate);
         var progressMap = listTransactionsUseCase.getRecurringProgressMap(user.userId(), transactions);
         var response = transactions.stream().map(t -> toResponse(t, progressMap)).toList();
         return ResponseEntity.ok(response);
@@ -104,11 +108,14 @@ public class TransactionController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "dateMode", required = false, defaultValue = "ACCRUAL") TransactionDateMode dateMode,
             @org.springframework.data.web.PageableDefault(size = 30, sort = "accrualDate", direction = org.springframework.data.domain.Sort.Direction.DESC) org.springframework.data.domain.Pageable pageable) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var transactionsPage = listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, pageable);
+        var transactionsPage = (dateMode == TransactionDateMode.SETTLEMENT)
+                ? listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, TransactionDateMode.SETTLEMENT, pageable)
+                : listTransactionsUseCase.executePaged(user.userId(), startDate, endDate, pageable);
         var progressMap = listTransactionsUseCase.getRecurringProgressMap(user.userId(), transactionsPage.getContent());
         var responsePage = transactionsPage.map(t -> toResponse(t, progressMap));
         return ResponseEntity.ok(responsePage);
@@ -119,11 +126,14 @@ public class TransactionController {
     public ResponseEntity<FinancialSummaryResult> getSummary(
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "dateMode", required = false, defaultValue = "ACCRUAL") TransactionDateMode dateMode) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var summary = getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate);
+        var summary = (dateMode == TransactionDateMode.SETTLEMENT)
+                ? getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate, TransactionDateMode.SETTLEMENT)
+                : getFinancialSummaryUseCase.execute(user.userId(), startDate, endDate);
         return ResponseEntity.ok(summary);
     }
 

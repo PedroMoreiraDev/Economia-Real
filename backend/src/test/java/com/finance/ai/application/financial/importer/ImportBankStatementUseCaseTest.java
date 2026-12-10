@@ -181,4 +181,138 @@ class ImportBankStatementUseCaseTest {
         assertThat(savedTx.getType()).isEqualTo(TransactionType.INCOME);
         assertThat(savedTx.getOrigin()).isEqualTo(TransactionOrigin.EXCEL_IMPORT);
     }
+
+    @Test
+    @DisplayName("Fatura OFX com estornos pareados (CREDIT antes ou depois do DEBIT) deve anular ambos os lados e manter duas compras legítimas de mesmo valor com FITIDs distintos")
+    void shouldCancelPairedCardRefundsAndKeepDistinctFitIdPurchases() throws IOException {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var account = Account.create(userId, "Nubank", AccountType.CHECKING, BigDecimal.ZERO);
+
+        java.util.Map<UUID, Transaction> store = new java.util.LinkedHashMap<>();
+        when(accountRepository.findByIdAndUserId(accountId, userId)).thenReturn(Optional.of(account));
+        when(transactionRepository.findAllByUserId(userId)).thenAnswer(inv -> new java.util.ArrayList<>(store.values()));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+            Transaction tx = inv.getArgument(0);
+            store.put(tx.getId(), tx);
+            return tx;
+        });
+        when(importBatchRepository.save(any(ImportBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Reproduz exatamente a fatura Nubank_2026-12-13_(1).ofx:
+        // - KeetaBR 53,33 com CREDIT antes do DEBIT (mesmo FITID) -> deve anular (0 INCOME, 0 EXPENSE)
+        // - iFood 46,79 com DEBIT antes do CREDIT (mesmo FITID) -> deve anular (0 INCOME, 0 EXPENSE)
+        // - Duas compras reais KeetaBR 46,75 no mesmo dia com FITIDs diferentes -> ambas devem ser importadas
+        // - Pagamento recebido 4036,39 -> INVOICE_PAYMENT
+        String ofxContent = """
+                <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261201000000[-3:BRT]</DTPOSTED><TRNAMT>-46.75</TRNAMT><FITID>6b0f6b3d-cafc-4ddb-8870-919449491343</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261201000000[-3:BRT]</DTPOSTED><TRNAMT>-46.75</TRNAMT><FITID>6b0f641b-042f-419e-850f-3c4cf9610b19</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261128000000[-3:BRT]</DTPOSTED><TRNAMT>-46.79</TRNAMT><FITID>6b0abdb2-104d-403e-80cb-f850a8fd2cb8</FITID><MEMO>iFood - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261128000000[-3:BRT]</DTPOSTED><TRNAMT>46.79</TRNAMT><FITID>6b0abdb2-104d-403e-80cb-f850a8fd2cb8</FITID><MEMO>iFood - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261121000000[-3:BRT]</DTPOSTED><TRNAMT>53.33</TRNAMT><FITID>6b023979-3cb9-4fea-995a-29a1be4488e6</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261121000000[-3:BRT]</DTPOSTED><TRNAMT>-53.33</TRNAMT><FITID>6b023979-3cb9-4fea-995a-29a1be4488e6</FITID><MEMO>KeetaBR - NuPay</MEMO></STMTTRN>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261109000000[-3:BRT]</DTPOSTED><TRNAMT>4036.39</TRNAMT><FITID>6af205cf-29c2-4a93-961e-2632471504f8</FITID><MEMO>Pagamento recebido</MEMO></STMTTRN>
+                </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+                """;
+
+        var firstImport = importUseCase.execute(
+                userId, accountId, "Nubank_2026-12-13_(1).ofx",
+                ofxContent.getBytes(StandardCharsets.UTF_8), true, LocalDate.of(2026, 12, 13)
+        );
+
+        // Apenas 3 lançamentos devem ser gravados: as 2 compras reais de R$ 46,75 + 1 Pagamento recebido
+        assertThat(firstImport.importedCount()).isEqualTo(3);
+        assertThat(firstImport.skippedCount()).isEqualTo(4); // Os 2 pares de estorno anulados (4 linhas)
+        assertThat(store).hasSize(3);
+
+        var incomes = store.values().stream().filter(t -> t.getType() == TransactionType.INCOME).toList();
+        var expenses = store.values().stream().filter(t -> t.getType() == TransactionType.EXPENSE).toList();
+        var payments = store.values().stream().filter(t -> t.getType() == TransactionType.INVOICE_PAYMENT).toList();
+
+        // ZERO entradas falsas!
+        assertThat(incomes).isEmpty();
+        // Exatamente as 2 compras reais de R$ 46,75 (total R$ 93,50) com vencimento em 13/12/2026
+        assertThat(expenses).hasSize(2);
+        BigDecimal totalExpense = expenses.stream().map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(totalExpense).isEqualByComparingTo(new BigDecimal("93.50"));
+        assertThat(expenses).allMatch(e -> LocalDate.of(2026, 12, 13).equals(e.getSettlementDate()));
+        // 1 pagamento de fatura
+        assertThat(payments).hasSize(1);
+
+        // Reimportação idempotente: deve ignorar tudo sem duplicar
+        var secondImport = importUseCase.execute(
+                userId, accountId, "Nubank_2026-12-13_(1).ofx",
+                ofxContent.getBytes(StandardCharsets.UTF_8), true, LocalDate.of(2026, 12, 13)
+        );
+        assertThat(secondImport.importedCount()).isEqualTo(0);
+        assertThat(store).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("Estorno avulso em fatura de cartão (compra feita em mês anterior) jamais deve virar INCOME em Minhas Entradas")
+    void shouldNeverClassifyUnmatchedCreditCardRefundAsIncome() throws IOException {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var account = Account.create(userId, "Nubank", AccountType.CHECKING, BigDecimal.ZERO);
+
+        when(accountRepository.findByIdAndUserId(accountId, userId)).thenReturn(Optional.of(account));
+        when(transactionRepository.findAllByUserId(userId)).thenReturn(List.of());
+        when(importBatchRepository.save(any(ImportBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        String ofxContent = """
+                <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+                <STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>20261202000000[-3:BRT]</DTPOSTED><TRNAMT>53.33</TRNAMT><FITID>fit-refund-only</FITID><MEMO>Estorno de KeetaBR - NuPay</MEMO></STMTTRN>
+                </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+                """;
+
+        var result = importUseCase.execute(userId, accountId, "Nubank_2026-12-13.ofx", ofxContent.getBytes(StandardCharsets.UTF_8), true);
+        assertThat(result.importedCount()).isEqualTo(1);
+
+        org.mockito.ArgumentCaptor<Transaction> txCaptor = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository).save(txCaptor.capture());
+
+        Transaction saved = txCaptor.getValue();
+        assertThat(saved.getType()).isEqualTo(TransactionType.INVOICE_PAYMENT);
+        assertThat(saved.getNotes()).contains("Crédito/Estorno em fatura");
+    }
+
+    @Test
+    @DisplayName("Fatura CSV de cartão (padrão Nubank) com estorno negativo sem a palavra 'estorno' deve anular a compra em vez de criar 2 despesas")
+    void shouldCancelNegativeRefundInCreditCardCsvInsteadOfCreatingSecondExpense() throws IOException {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var account = Account.create(userId, "Nubank", AccountType.CHECKING, BigDecimal.ZERO);
+
+        java.util.Map<UUID, Transaction> store = new java.util.LinkedHashMap<>();
+        when(accountRepository.findByIdAndUserId(accountId, userId)).thenReturn(Optional.of(account));
+        when(transactionRepository.findAllByUserId(userId)).thenAnswer(inv -> new java.util.ArrayList<>(store.values()));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+            Transaction tx = inv.getArgument(0);
+            store.put(tx.getId(), tx);
+            return tx;
+        });
+        when(importBatchRepository.save(any(ImportBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        String csvContent = """
+                date,title,amount
+                2026-11-21,KeetaBR - NuPay,53.33
+                2026-11-21,KeetaBR - NuPay,-53.33
+                2026-11-22,Supermercado Central,120.00
+                """;
+
+        var result = importUseCase.execute(
+                userId, accountId, "nubank-2026-12.csv",
+                csvContent.getBytes(StandardCharsets.UTF_8), true, LocalDate.of(2026, 12, 13)
+        );
+
+        assertThat(result.importedCount()).isEqualTo(1);
+        assertThat(result.skippedCount()).isEqualTo(2);
+        assertThat(store).hasSize(1);
+        var only = store.values().iterator().next();
+        assertThat(only.getDescription()).isEqualTo("Supermercado Central");
+        assertThat(only.getType()).isEqualTo(TransactionType.EXPENSE);
+        assertThat(only.getAmount()).isEqualByComparingTo("120.00");
+        assertThat(only.getSettlementDate()).isEqualTo(LocalDate.of(2026, 12, 13));
+    }
 }

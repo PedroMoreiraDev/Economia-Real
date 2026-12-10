@@ -38,6 +38,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [accrualDate, setAccrualDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [settlementDate, setSettlementDate] = useState('');
   const [accountId, setAccountId] = useState('');
   const [destinationAccountId, setDestinationAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -55,6 +56,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setDescription(transactionToEdit.description);
       setAmount(transactionToEdit.amount.toString());
       setAccrualDate(transactionToEdit.accrualDate);
+      setSettlementDate(
+        transactionToEdit.settlementDate && transactionToEdit.settlementDate !== transactionToEdit.accrualDate
+          ? transactionToEdit.settlementDate
+          : ''
+      );
       setAccountId(transactionToEdit.accountId || (accounts.length > 0 ? accounts[0].id : ''));
       setDestinationAccountId(transactionToEdit.destinationAccountId || '');
       setCategoryId(transactionToEdit.categoryId || '');
@@ -86,6 +92,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setDescription('');
       setAmount('');
       setAccrualDate(defaultDate || new Date().toISOString().split('T')[0]);
+      setSettlementDate('');
       setAccountId(accounts.length > 0 ? accounts[0].id : '');
       setDestinationAccountId('');
       setIsRecurring(false);
@@ -145,6 +152,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         type,
         amount: parsedAmount,
         accrualDate,
+        settlementDate: settlementDate || (transactionToEdit ? accrualDate : undefined),
         description: description.trim(),
         accountId: accountId || undefined,
         destinationAccountId: type === 'TRANSFER' ? (destinationAccountId || undefined) : undefined,
@@ -313,6 +321,34 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </span>
             </div>
           </div>
+
+          {type === 'EXPENSE' && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:!text-slate-400">
+                  Vencimento da Fatura (Opcional)
+                </label>
+                {settlementDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSettlementDate('')}
+                    className="text-[11px] font-bold text-slate-400 hover:text-slate-600"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+              <input
+                type="date"
+                value={settlementDate}
+                onChange={(e) => setSettlementDate(e.target.value)}
+                className="w-full px-4 py-2 bg-slate-50 dark:!bg-slate-900 border-2 border-slate-200 dark:!border-slate-700 rounded-2xl text-sm font-bold text-slate-800 dark:!text-white focus:outline-none focus:border-[#1C4939] focus:bg-white dark:focus:!bg-slate-900 transition-all"
+              />
+              <span className="block text-[11px] font-bold text-slate-400">
+                Preencha para compras no cartão caso queira visualizar também pelo mês de vencimento da fatura.
+              </span>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:!text-slate-400">Descrição</label>

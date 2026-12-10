@@ -27,6 +27,17 @@ interface TransactionSpringDataRepository extends JpaRepository<TransactionJpaEn
                                                                                         @Param("endDate") LocalDate endDate,
                                                                                         org.springframework.data.domain.Pageable pageable);
 
+    @Query("SELECT t FROM TransactionJpaEntity t WHERE t.userId = :userId AND COALESCE(t.settlementDate, t.accrualDate) >= :startDate AND COALESCE(t.settlementDate, t.accrualDate) <= :endDate ORDER BY COALESCE(t.settlementDate, t.accrualDate) DESC, t.accrualDate DESC, t.createdAt DESC")
+    List<TransactionJpaEntity> findAllByUserIdAndSettlementPeriod(@Param("userId") UUID userId,
+                                                                  @Param("startDate") LocalDate startDate,
+                                                                  @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT t FROM TransactionJpaEntity t WHERE t.userId = :userId AND COALESCE(t.settlementDate, t.accrualDate) >= :startDate AND COALESCE(t.settlementDate, t.accrualDate) <= :endDate")
+    org.springframework.data.domain.Page<TransactionJpaEntity> findAllByUserIdAndSettlementPeriod(@Param("userId") UUID userId,
+                                                                                                  @Param("startDate") LocalDate startDate,
+                                                                                                  @Param("endDate") LocalDate endDate,
+                                                                                                  org.springframework.data.domain.Pageable pageable);
+
     Optional<TransactionJpaEntity> findByIdAndUserId(UUID id, UUID userId);
 
     void deleteByIdAndUserId(UUID id, UUID userId);

@@ -52,6 +52,11 @@ public class CsvParser {
                 }
             }
 
+            record RawCsvRow(String extId, LocalDate date, BigDecimal rawAmount, String description) {}
+            List<RawCsvRow> rawRows = new ArrayList<>();
+            int positiveNonPaymentCount = 0;
+            int negativeNonPaymentCount = 0;
+
             String line;
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank()) continue;
@@ -64,24 +69,37 @@ public class CsvParser {
                 String extId = (idCol != -1 && idCol < cols.length) ? cols[idCol].trim() : null;
 
                 if (date != null && amount != null && !description.isBlank()) {
-                    boolean isExpense;
-                    if (isCard) {
-                        // Em faturas de cartão de crédito, compras são listadas com valor positivo e representam despesas.
-                        // Pagamentos de fatura ou estornos são créditos/liquidação de saldo.
-                        if (isPaymentOrCredit(description)) {
-                            isExpense = false;
-                        } else {
-                            isExpense = true;
-                        }
-                    } else {
-                        // Extrato bancário de conta corrente tradicional:
-                        // Valores negativos são despesas/débitos e positivos são receitas/depósitos.
-                        isExpense = amount.compareTo(BigDecimal.ZERO) < 0;
+                    rawRows.add(new RawCsvRow(extId, date, amount, description));
+                    if (!isPaymentOrCredit(description)) {
+                        if (amount.compareTo(BigDecimal.ZERO) > 0) positiveNonPaymentCount++;
+                        else if (amount.compareTo(BigDecimal.ZERO) < 0) negativeNonPaymentCount++;
                     }
-
-                    BigDecimal absoluteAmount = amount.abs().setScale(2, RoundingMode.HALF_EVEN);
-                    items.add(new ParsedTransactionItem(extId, date, absoluteAmount, description, isExpense));
                 }
+            }
+
+            // Convenção de sinal em CSV de cartão:
+            // Bancos como Nubank/Inter/Itaú exportam compras positivas e estornos/pagamentos negativos.
+            // Alguns bancos exportam compras negativas e estornos positivos.
+            boolean cardPurchasesArePositive = positiveNonPaymentCount >= negativeNonPaymentCount;
+
+            for (RawCsvRow row : rawRows) {
+                boolean isExpense;
+                if (isCard) {
+                    if (isPaymentOrCredit(row.description())) {
+                        isExpense = false;
+                    } else if (cardPurchasesArePositive) {
+                        isExpense = row.rawAmount().compareTo(BigDecimal.ZERO) >= 0;
+                    } else {
+                        isExpense = row.rawAmount().compareTo(BigDecimal.ZERO) < 0;
+                    }
+                } else {
+                    // Extrato bancário de conta corrente tradicional:
+                    // Valores negativos são despesas/débitos e positivos são receitas/depósitos.
+                    isExpense = row.rawAmount().compareTo(BigDecimal.ZERO) < 0;
+                }
+
+                BigDecimal absoluteAmount = row.rawAmount().abs().setScale(2, RoundingMode.HALF_EVEN);
+                items.add(new ParsedTransactionItem(row.extId(), row.date(), absoluteAmount, row.description(), isExpense));
             }
         }
 

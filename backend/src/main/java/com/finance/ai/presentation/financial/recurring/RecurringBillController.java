@@ -55,13 +55,24 @@ public class RecurringBillController {
     @Operation(summary = "Lista as despesas recorrentes do usuário autenticado para o mês de referência")
     public ResponseEntity<List<RecurringBillResponse>> list(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month) {
+            @RequestParam(value = "month", required = false) String month) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        LocalDate targetMonth = month != null ? month : LocalDate.now();
+        LocalDate targetMonth = parseFlexibleMonth(month);
         var bills = listRecurringBillsUseCase.execute(user.userId(), targetMonth);
         return ResponseEntity.ok(bills);
+    }
+
+    private LocalDate parseFlexibleMonth(String month) {
+        if (month == null || month.isBlank()) {
+            return LocalDate.now();
+        }
+        String trimmed = month.trim();
+        if (trimmed.length() == 7) {
+            return java.time.YearMonth.parse(trimmed).atDay(1);
+        }
+        return LocalDate.parse(trimmed);
     }
 
     @PostMapping

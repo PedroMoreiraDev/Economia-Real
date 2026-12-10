@@ -6,7 +6,8 @@ export async function uploadStatementApi(
   token: string,
   accountId: string | undefined | null,
   file: File,
-  isCreditCard?: boolean
+  isCreditCard?: boolean,
+  invoiceDueDate?: string
 ): Promise<ImportStatementResult> {
   const formData = new FormData();
   if (accountId) {
@@ -15,6 +16,9 @@ export async function uploadStatementApi(
   formData.append('file', file);
   if (isCreditCard !== undefined) {
     formData.append('isCreditCard', String(isCreditCard));
+  }
+  if (invoiceDueDate) {
+    formData.append('invoiceDueDate', invoiceDueDate);
   }
 
   const res = await fetch(`${API_BASE_URL}/imports/upload`, {

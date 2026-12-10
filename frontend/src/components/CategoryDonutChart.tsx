@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { CategoryDistributionItem } from '../types/analytics';
 import { Transaction } from '../types/financial';
+import { cleanTransactionNotes } from '../utils/recurringNotes';
 
 interface CategoryDonutChartProps {
   distribution: CategoryDistributionItem[];
@@ -28,11 +29,11 @@ const MODERN_FINTECH_PALETTE = [
   '#2563EB', // Azul Safira Moderno
   '#E07A5F', // Terracota / Salmão Nobre
   '#0D9488', // Teal / Petróleo
-  '#8B5CF6', // Violeta Suave
+  '#0369A1', // Azul Oceano
   '#F59E0B', // Âmbar Ouro
   '#10B981', // Esmeralda Fresco
   '#64748B', // Slate Neutro
-  '#D946EF', // Orquídea
+  '#B45309', // Bronze Nobre
 ];
 
 /**
@@ -117,11 +118,7 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
     if (!focusCategory) return [];
 
     return transactions
-      .filter((t) => {
-        const matchesCategory = t.categoryId === focusCategory.categoryId || 
-          t.description.toLowerCase().includes(focusCategory.categoryName.toLowerCase());
-        return matchesCategory && t.type === 'EXPENSE';
-      })
+      .filter((t) => t.categoryId === focusCategory.categoryId && t.type === 'EXPENSE')
       .sort((a, b) => b.amount - a.amount);
   }, [transactions, selectedCategoryName, activeCategory, distribution]);
 
@@ -357,12 +354,16 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
                             <span>
                               {tx.accrualDate ? tx.accrualDate.split('-').reverse().join('/') : ''}
                             </span>
-                            {tx.notes && (
-                              <>
-                                <span>•</span>
-                                <span className="truncate max-w-[140px]">{tx.notes}</span>
-                              </>
-                            )}
+                            {(() => {
+                              const cleaned = cleanTransactionNotes(tx.notes, tx.description);
+                              if (!cleaned) return null;
+                              return (
+                                <>
+                                  <span>•</span>
+                                  <span className="truncate max-w-[140px]">{cleaned}</span>
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
                         <div className="text-right font-black text-[#B93838] dark:text-rose-400 shrink-0 font-mono tabular-nums text-sm">

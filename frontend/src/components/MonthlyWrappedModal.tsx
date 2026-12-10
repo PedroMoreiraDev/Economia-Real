@@ -105,7 +105,7 @@ export const MonthlyWrappedModal: React.FC<MonthlyWrappedModalProps> = ({
     const countByDay = [0, 0, 0, 0, 0, 0, 0];
 
     expenseTx.forEach((tx) => {
-      const dateStr = tx.settlementDate || tx.accrualDate;
+      const dateStr = tx.accrualDate || tx.settlementDate;
       if (!dateStr) return;
       const parts = dateStr.split('-');
       if (parts.length === 3) {
@@ -356,7 +356,7 @@ Gerado pelo app Economia Real 🚀`;
                   {largestTx.description}
                 </p>
                 <span className="text-[10px] text-[#526B61] dark:text-[#9AB3A8] font-semibold">
-                  {(largestTx.settlementDate || largestTx.accrualDate)?.split('-').reverse().join('/')}
+                  {(largestTx.accrualDate || largestTx.settlementDate)?.split('-').reverse().join('/')}
                 </span>
               </div>
               <p className="text-sm font-black text-[#B93838] dark:text-rose-400 font-numeric tabular-nums">

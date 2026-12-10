@@ -1,10 +1,19 @@
 import { BudgetProgressDto, CreateBudgetPayload } from '../types/budget';
+import { TransactionDateMode } from '../types/financial';
 
 import { API_BASE_URL } from './apiConfig';
 
-export async function fetchBudgetsApi(token: string, month?: string): Promise<BudgetProgressDto[]> {
-  const url = month 
-    ? `${API_BASE_URL}/budgets?month=${month}`
+export async function fetchBudgetsApi(
+  token: string,
+  month?: string,
+  dateMode?: TransactionDateMode
+): Promise<BudgetProgressDto[]> {
+  const params = new URLSearchParams();
+  if (month) params.append('month', month);
+  if (dateMode && dateMode !== 'ACCRUAL') params.append('dateMode', dateMode);
+  const query = params.toString();
+  const url = query
+    ? `${API_BASE_URL}/budgets?${query}`
     : `${API_BASE_URL}/budgets`;
 
   const res = await fetch(url, {

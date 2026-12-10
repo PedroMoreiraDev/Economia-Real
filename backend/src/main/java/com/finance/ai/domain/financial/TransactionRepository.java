@@ -13,6 +13,14 @@ public interface TransactionRepository {
     Page<Transaction> findAllByUserId(UUID userId, Pageable pageable);
     List<Transaction> findAllByUserIdAndPeriod(UUID userId, LocalDate startDate, LocalDate endDate);
     Page<Transaction> findAllByUserIdAndPeriod(UUID userId, LocalDate startDate, LocalDate endDate, Pageable pageable);
+
+    default List<Transaction> findAllByUserIdAndPeriod(UUID userId, LocalDate startDate, LocalDate endDate, TransactionDateMode dateMode) {
+        return findAllByUserIdAndPeriod(userId, startDate, endDate);
+    }
+
+    default Page<Transaction> findAllByUserIdAndPeriod(UUID userId, LocalDate startDate, LocalDate endDate, TransactionDateMode dateMode, Pageable pageable) {
+        return findAllByUserIdAndPeriod(userId, startDate, endDate, pageable);
+    }
     List<Transaction> findAllByUserIdAndNotesStartingWith(UUID userId, String notesPrefix);
     Optional<Transaction> findByIdAndUserId(UUID id, UUID userId);
     Transaction save(Transaction transaction);

@@ -56,7 +56,12 @@ public class ExcelParser {
 
             boolean isCard = isCreditCard || headerInfo.detectedCard;
 
-            // 2. Itera sobre as linhas de dados
+            // 2. Coleta linhas válidas para detectar convenção de sinal em faturas de cartão
+            record RawExcelRow(String extId, LocalDate date, BigDecimal rawAmount, String description) {}
+            List<RawExcelRow> rawRows = new ArrayList<>();
+            int positiveNonPaymentCount = 0;
+            int negativeNonPaymentCount = 0;
+
             int startRow = headerInfo.rowIndex + 1;
             int lastRow = sheet.getLastRowNum();
 
@@ -72,31 +77,47 @@ public class ExcelParser {
                 if (date != null && amount != null && description != null && !description.isBlank()) {
                     // Sanitiza a descrição contra Formula Injection
                     description = sanitizeFormulaInjection(description);
+                    if (description.isBlank()) continue;
 
-                    boolean isExpense;
-                    if (isCard) {
-                        // Em faturas de cartão de crédito, compras são listadas com valor positivo e representam despesas.
-                        // Pagamentos de fatura ou estornos são créditos/liquidação de saldo.
-                        if (isPaymentOrCredit(description)) {
-                            isExpense = false;
-                        } else {
-                            isExpense = true;
-                        }
-                    } else {
-                        // Extrato bancário de conta corrente tradicional:
-                        // Valores negativos são despesas/débitos e positivos são receitas/depósitos.
-                        isExpense = amount.compareTo(BigDecimal.ZERO) < 0;
-                    }
-
-                    BigDecimal absoluteAmount = amount.abs().setScale(2, RoundingMode.HALF_EVEN);
-                    items.add(new ParsedTransactionItem(
+                    rawRows.add(new RawExcelRow(
                             extId != null && !extId.isBlank() ? extId : null,
                             date,
-                            absoluteAmount,
-                            description,
-                            isExpense
+                            amount,
+                            description
                     ));
+                    if (!isPaymentOrCredit(description)) {
+                        if (amount.compareTo(BigDecimal.ZERO) > 0) positiveNonPaymentCount++;
+                        else if (amount.compareTo(BigDecimal.ZERO) < 0) negativeNonPaymentCount++;
+                    }
                 }
+            }
+
+            boolean cardPurchasesArePositive = positiveNonPaymentCount >= negativeNonPaymentCount;
+
+            for (RawExcelRow rawRow : rawRows) {
+                boolean isExpense;
+                if (isCard) {
+                    if (isPaymentOrCredit(rawRow.description())) {
+                        isExpense = false;
+                    } else if (cardPurchasesArePositive) {
+                        isExpense = rawRow.rawAmount().compareTo(BigDecimal.ZERO) >= 0;
+                    } else {
+                        isExpense = rawRow.rawAmount().compareTo(BigDecimal.ZERO) < 0;
+                    }
+                } else {
+                    // Extrato bancário de conta corrente tradicional:
+                    // Valores negativos são despesas/débitos e positivos são receitas/depósitos.
+                    isExpense = rawRow.rawAmount().compareTo(BigDecimal.ZERO) < 0;
+                }
+
+                BigDecimal absoluteAmount = rawRow.rawAmount().abs().setScale(2, RoundingMode.HALF_EVEN);
+                items.add(new ParsedTransactionItem(
+                        rawRow.extId(),
+                        rawRow.date(),
+                        absoluteAmount,
+                        rawRow.description(),
+                        isExpense
+                ));
             }
         }
 

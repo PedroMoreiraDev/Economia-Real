@@ -8,6 +8,7 @@ import com.finance.ai.infrastructure.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,7 +42,8 @@ public class ImportStatementController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(value = "accountId", required = false) UUID accountId,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "isCreditCard", required = false) Boolean isCreditCard) throws IOException {
+            @RequestParam(value = "isCreditCard", required = false) Boolean isCreditCard,
+            @RequestParam(value = "invoiceDueDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate invoiceDueDate) throws IOException {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
@@ -64,9 +67,14 @@ public class ImportStatementController {
         byte[] fileBytes = file.getBytes();
         validateFileIntegrity(originalFilename, fileBytes);
 
-        var result = (isCreditCard != null)
-                ? importUseCase.execute(user.userId(), accountId, originalFilename, fileBytes, isCreditCard)
-                : importUseCase.execute(user.userId(), accountId, originalFilename, fileBytes);
+        ImportStatementResult result;
+        if (invoiceDueDate != null) {
+            result = importUseCase.execute(user.userId(), accountId, originalFilename, fileBytes, isCreditCard, invoiceDueDate);
+        } else if (isCreditCard != null) {
+            result = importUseCase.execute(user.userId(), accountId, originalFilename, fileBytes, isCreditCard);
+        } else {
+            result = importUseCase.execute(user.userId(), accountId, originalFilename, fileBytes);
+        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }

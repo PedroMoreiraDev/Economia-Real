@@ -19,42 +19,49 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parser determinístico para faturas de cartão de crédito e extratos em formato PDF
- * emitidos por bancos e fintechs brasileiras (Nubank, Inter, Itaú, Bradesco, Santander, C6, etc.).
+ * Parser determinístico para faturas de cartão de crédito e extratos em formato
+ * PDF
+ * emitidos por bancos e fintechs brasileiras (Nubank, Inter, Itaú, Bradesco,
+ * Santander, C6, etc.).
  */
 public class PdfInvoiceParser {
 
     private static final Map<String, Integer> MONTH_NAMES = new HashMap<>();
     static {
-        MONTH_NAMES.put("jan", 1); MONTH_NAMES.put("fev", 2); MONTH_NAMES.put("mar", 3);
-        MONTH_NAMES.put("abr", 4); MONTH_NAMES.put("mai", 5); MONTH_NAMES.put("jun", 6);
-        MONTH_NAMES.put("jul", 7); MONTH_NAMES.put("ago", 8); MONTH_NAMES.put("set", 9);
-        MONTH_NAMES.put("out", 10); MONTH_NAMES.put("nov", 11); MONTH_NAMES.put("dez", 12);
+        MONTH_NAMES.put("jan", 1);
+        MONTH_NAMES.put("fev", 2);
+        MONTH_NAMES.put("mar", 3);
+        MONTH_NAMES.put("abr", 4);
+        MONTH_NAMES.put("mai", 5);
+        MONTH_NAMES.put("jun", 6);
+        MONTH_NAMES.put("jul", 7);
+        MONTH_NAMES.put("ago", 8);
+        MONTH_NAMES.put("set", 9);
+        MONTH_NAMES.put("out", 10);
+        MONTH_NAMES.put("nov", 11);
+        MONTH_NAMES.put("dez", 12);
     }
 
     // Padrão 1: "DD/MM/YYYY Descrição R$ 123,45" ou "DD/MM Descrição 123,45"
     private static final Pattern PATTERN_DATE_NUMERIC = Pattern.compile(
             "^\\s*(\\d{2}/\\d{2}(?:/\\d{2,4})?)\\s+(.+?)\\s+(?:R\\$\\s*)?(-?\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*$",
-            Pattern.CASE_INSENSITIVE
-    );
+            Pattern.CASE_INSENSITIVE);
 
-    // Padrão 2: "DD MMM Descrição R$ 123,45" (estilo Nubank/Inter: "14 OUT Uber *Trip 45,90")
+    // Padrão 2: "DD MMM Descrição R$ 123,45" (estilo Nubank/Inter: "14 OUT Uber
+    // *Trip 45,90")
     private static final Pattern PATTERN_DATE_TEXTUAL = Pattern.compile(
             "^\\s*(\\d{2})\\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\\.?\\s+(.+?)\\s+(?:R\\$\\s*)?(-?\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*$",
-            Pattern.CASE_INSENSITIVE
-    );
+            Pattern.CASE_INSENSITIVE);
 
     // Padrão 3: "Descrição DD/MM R$ 123,45"
     private static final Pattern PATTERN_DESC_FIRST = Pattern.compile(
             "^\\s*(.+?)\\s+(\\d{2}/\\d{2}(?:/\\d{2,4})?)\\s+(?:R\\$\\s*)?(-?\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*$",
-            Pattern.CASE_INSENSITIVE
-    );
+            Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> IGNORED_KEYWORDS = Set.of(
             "total", "fatura", "subtotal", "pagamento", "vencimento", "limite",
             "juros", "iof", "cet", "saldo", "rotativo", "multa", "encargos",
-            "lançamentos", "lancamentos", "transações", "transacoes", "comprovante"
-    );
+            "lançamentos", "lancamentos", "transações", "transacoes", "comprovante");
 
     public List<ParsedTransactionItem> parse(InputStream inputStream) throws IOException {
         return parse(inputStream, true);
@@ -64,7 +71,8 @@ public class PdfInvoiceParser {
         List<ParsedTransactionItem> items = new ArrayList<>();
 
         byte[] bytes = inputStream.readAllBytes();
-        if (bytes.length == 0) return items;
+        if (bytes.length == 0)
+            return items;
 
         String fullText;
         try (PDDocument document = Loader.loadPDF(new RandomAccessReadBuffer(bytes))) {
@@ -82,7 +90,8 @@ public class PdfInvoiceParser {
 
         for (String rawLine : lines) {
             String line = rawLine.trim();
-            if (line.isBlank() || isNoiseLine(line)) continue;
+            if (line.isBlank() || isNoiseLine(line))
+                continue;
 
             ParsedTransactionItem item = tryParseLine(line, invoiceYear, isCreditCard);
             if (item != null) {
@@ -105,9 +114,10 @@ public class PdfInvoiceParser {
             String desc = mTextual.group(3).trim();
             BigDecimal amount = parseAmount(mTextual.group(4));
 
-            if (amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc)) return null;
+            if (amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc))
+                return null;
 
-            boolean isExpense = amount.compareTo(BigDecimal.ZERO) > 0 || isCreditCard;
+            boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
             String id = generateExternalId(date, desc, amount);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
@@ -120,9 +130,10 @@ public class PdfInvoiceParser {
             String desc = mNumeric.group(2).trim();
             BigDecimal amount = parseAmount(mNumeric.group(3));
 
-            if (date == null || amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc)) return null;
+            if (date == null || amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc))
+                return null;
 
-            boolean isExpense = amount.compareTo(BigDecimal.ZERO) > 0 || isCreditCard;
+            boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
             String id = generateExternalId(date, desc, amount);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
@@ -135,15 +146,32 @@ public class PdfInvoiceParser {
             LocalDate date = parseDate(mDescFirst.group(2), defaultYear);
             BigDecimal amount = parseAmount(mDescFirst.group(3));
 
-            if (date == null || amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc)) return null;
+            if (date == null || amount.compareTo(BigDecimal.ZERO) == 0 || isNoiseDescription(desc))
+                return null;
 
-            boolean isExpense = amount.compareTo(BigDecimal.ZERO) > 0 || isCreditCard;
+            boolean isExpense = resolveIsExpense(amount, desc, isCreditCard);
             String id = generateExternalId(date, desc, amount);
 
             return new ParsedTransactionItem(id, date, amount.abs(), desc, isExpense);
         }
 
         return null;
+    }
+
+    private boolean resolveIsExpense(BigDecimal amount, String desc, boolean isCreditCard) {
+        String lower = desc != null ? desc.toLowerCase() : "";
+        boolean isRefundText = lower.contains("estorno")
+                || lower.contains("crédito em fatura")
+                || lower.contains("credito em fatura");
+        if (isCreditCard) {
+            // Em faturas de cartão PDF: compras vêm positivas; estornos/descontos vêm
+            // negativos ou com "estorno"
+            if (isRefundText || amount.compareTo(BigDecimal.ZERO) < 0) {
+                return false;
+            }
+            return true;
+        }
+        return amount.compareTo(BigDecimal.ZERO) < 0;
     }
 
     private int detectInvoiceYear(String fullText) {
@@ -169,8 +197,10 @@ public class PdfInvoiceParser {
     }
 
     private int parseYear(String rawYear, int defaultYear) {
-        if (rawYear.length() == 4) return Integer.parseInt(rawYear);
-        if (rawYear.length() == 2) return 2000 + Integer.parseInt(rawYear);
+        if (rawYear.length() == 4)
+            return Integer.parseInt(rawYear);
+        if (rawYear.length() == 2)
+            return 2000 + Integer.parseInt(rawYear);
         return defaultYear;
     }
 
@@ -185,7 +215,8 @@ public class PdfInvoiceParser {
 
     private boolean isNoiseLine(String line) {
         String lower = line.toLowerCase();
-        if (lower.startsWith("página") || lower.startsWith("pagina") || lower.startsWith("folha")) return true;
+        if (lower.startsWith("página") || lower.startsWith("pagina") || lower.startsWith("folha"))
+            return true;
         for (String ignored : IGNORED_KEYWORDS) {
             if (lower.equals(ignored) || lower.startsWith(ignored + ":") || lower.startsWith(ignored + " ")) {
                 if (lower.contains("pagamento de fatura") || lower.contains("pagamento recebido")) {
@@ -202,11 +233,11 @@ public class PdfInvoiceParser {
     private boolean isNoiseDescription(String desc) {
         String lower = desc.toLowerCase();
         return lower.contains("pagamento recebido") ||
-               lower.contains("pagamento de fatura") ||
-               lower.contains("total da fatura") ||
-               lower.contains("saldo anterior") ||
-               lower.contains("limite de credito") ||
-               lower.length() < 2;
+                lower.contains("pagamento de fatura") ||
+                lower.contains("total da fatura") ||
+                lower.contains("saldo anterior") ||
+                lower.contains("limite de credito") ||
+                lower.length() < 2;
     }
 
     private String generateExternalId(LocalDate date, String desc, BigDecimal amount) {
@@ -224,4 +255,3 @@ public class PdfInvoiceParser {
         }
     }
 }
-

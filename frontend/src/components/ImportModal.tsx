@@ -9,7 +9,7 @@ interface ImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   accounts: Account[];
-  onImportCompleted: (importedMonth?: string) => void;
+  onImportCompleted: (importedMonth?: string, invoiceDueMonth?: string) => void;
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({
@@ -21,9 +21,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const { token } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [isCreditCard, setIsCreditCard] = useState(false);
+  const [invoiceDueDate, setInvoiceDueDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportStatementResult | null>(null);
+  const [resultDueMonth, setResultDueMonth] = useState<string | undefined>(undefined);
 
   if (!isOpen) return null;
 
@@ -52,6 +54,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         || lower.includes('invoice');
 
       setIsCreditCard(isCardFile);
+
+      // Auto-detecta data YYYY-MM-DD no nome do arquivo (ex: Nubank_2027-01-13.ofx -> 2027-01-13)
+      const dateMatch = selected.name.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (isCardFile && dateMatch) {
+        setInvoiceDueDate(`${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`);
+      } else if (!isCardFile) {
+        setInvoiceDueDate('');
+      }
     }
   };
 
@@ -64,10 +74,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
     try {
       const targetAccId = accounts.length > 0 ? accounts[0].id : undefined;
-      const res = await uploadStatementApi(token, targetAccId, file, isCreditCard);
+      const dueDateToSend = isCreditCard && invoiceDueDate ? invoiceDueDate : undefined;
+      const dueMonth = dueDateToSend ? dueDateToSend.slice(0, 7) : undefined;
+      const res = await uploadStatementApi(
+        token,
+        targetAccId,
+        file,
+        isCreditCard,
+        dueDateToSend
+      );
       setResult(res);
+      setResultDueMonth(dueMonth);
       setFile(null);
-      onImportCompleted(res.referenceMonth);
+      onImportCompleted(res.referenceMonth, dueMonth);
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
@@ -81,8 +100,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const handleReset = () => {
     setResult(null);
+    setResultDueMonth(undefined);
     setFile(null);
     setIsCreditCard(false);
+    setInvoiceDueDate('');
     setError(null);
   };
 
@@ -158,8 +179,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (result?.referenceMonth) {
-                    onImportCompleted(result.referenceMonth);
+                  if (result?.referenceMonth || resultDueMonth) {
+                    onImportCompleted(result?.referenceMonth, resultDueMonth);
                   }
                   onClose();
                 }}
@@ -261,6 +282,36 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   </p>
                 </div>
               </label>
+
+              {isCreditCard && (
+                <div className="mt-3 pt-3 border-t border-slate-200/80 dark:border-slate-700/80 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#1C4939] dark:text-[#D4A94F]">
+                    <Calendar className="h-3.5 w-3.5" />
+                    <span>Data de vencimento desta fatura (opcional)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={invoiceDueDate}
+                      onChange={(e) => setInvoiceDueDate(e.target.value)}
+                      className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:border-[#1C4939] dark:focus:border-[#D4A94F]"
+                    />
+                    {invoiceDueDate && (
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceDueDate('')}
+                        className="text-[11px] font-bold text-slate-400 hover:text-slate-600 px-2 py-1"
+                        title="Limpar data de vencimento"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Os lançamentos continuam registrados na <strong>data real do gasto</strong>, e essa data permite alternar a visão do painel para <strong>Vencimento da Fatura</strong>.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t-2 border-slate-100">

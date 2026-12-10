@@ -66,6 +66,7 @@ import {
   Category,
   Transaction,
   TransactionType,
+  TransactionDateMode,
   FinancialSummary
 } from './types/financial';
 import {
@@ -387,6 +388,9 @@ const MainDashboard: React.FC = () => {
   });
   const [loadingData, setLoadingData] = useState<boolean>(false);
 
+  // Modo de visualização por data: 'SETTLEMENT' (Vencimento da Fatura - padrão) ou 'ACCRUAL' (Data do Gasto)
+  const [dateMode, setDateMode] = useState<TransactionDateMode>('SETTLEMENT');
+
   // Referências para evitar refetch desnecessário de dados estáticos
   const accountsRef = useRef<Account[]>([]);
   accountsRef.current = accounts;
@@ -410,10 +414,10 @@ const MainDashboard: React.FC = () => {
                                creditCardsRef.current.length === 0;
 
       const dynamicPromises = [
-        fetchTransactionsApi(token, isAllTx ? undefined : startDate, isAllTx ? undefined : endDate),
-        fetchSummaryApi(token, startDate, endDate),
-        fetchBudgetsApi(token, monthParam),
-        fetchAnalyticsOverviewApi(token, monthParam),
+        fetchTransactionsApi(token, isAllTx ? undefined : startDate, isAllTx ? undefined : endDate, dateMode),
+        fetchSummaryApi(token, startDate, endDate, dateMode),
+        fetchBudgetsApi(token, monthParam, dateMode),
+        fetchAnalyticsOverviewApi(token, monthParam, dateMode),
       ] as const;
 
       if (shouldLoadStatic) {
@@ -456,7 +460,7 @@ const MainDashboard: React.FC = () => {
     } finally {
       setLoadingData(false);
     }
-  }, [token, selectedMonth, txFilterMode]);
+  }, [token, selectedMonth, txFilterMode, dateMode]);
 
   const handlePrevMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number);
@@ -558,14 +562,18 @@ const MainDashboard: React.FC = () => {
     return formatBRL(amount);
   };
 
-  // Base de transações de acordo com o filtro de período (mês selecionado ou todas)
-  const baseTransactions = txFilterMode === 'month'
-    ? transactions.filter((t) => t.accrualDate && t.accrualDate.startsWith(selectedMonth))
-    : transactions;
+  // Base de transações de acordo com o filtro de período e o critério de data (Gasto vs. Vencimento da Fatura)
+  const getTxEffectiveDate = (t: Transaction) =>
+    dateMode === 'SETTLEMENT' ? (t.settlementDate || t.accrualDate) : t.accrualDate;
 
-  const monthTransactionsCount = transactions.filter(
-    (t) => t.accrualDate && t.accrualDate.startsWith(selectedMonth)
-  ).length;
+  const monthTransactions = transactions.filter((t) => {
+    const d = getTxEffectiveDate(t);
+    return Boolean(d && d.startsWith(selectedMonth));
+  });
+
+  const baseTransactions = txFilterMode === 'month' ? monthTransactions : transactions;
+
+  const monthTransactionsCount = monthTransactions.length;
 
   const uncategorizedCount = baseTransactions.filter(
     (t) => !t.categoryId && t.type !== 'TRANSFER' && t.type !== 'INVOICE_PAYMENT'
@@ -731,16 +739,21 @@ const MainDashboard: React.FC = () => {
     try {
       setInlineUpdatingTxId(tx.id);
 
+      // Se a compra tinha vencimento explícito diferente da data do gasto (cartão), preserva o vencimento;
+      // caso contrário (compra à vista), acompanha a nova data para evitar selo falso "Venc. DD/MM".
+      const hasDistinctSettlement = Boolean(tx.settlementDate && tx.settlementDate !== tx.accrualDate);
+      const updatedSettlementDate = hasDistinctSettlement ? tx.settlementDate : newDate;
+
       // Atualização otimista imediata
       setTransactions((prev) =>
-        prev.map((item) => (item.id === tx.id ? { ...item, accrualDate: newDate } : item))
+        prev.map((item) => (item.id === tx.id ? { ...item, accrualDate: newDate, settlementDate: updatedSettlementDate } : item))
       );
 
       const payload = {
         type: tx.type,
         amount: tx.amount,
         accrualDate: newDate,
-        settlementDate: tx.settlementDate,
+        settlementDate: updatedSettlementDate,
         description: tx.description,
         accountId: tx.accountId,
         destinationAccountId: tx.destinationAccountId,
@@ -942,7 +955,7 @@ const MainDashboard: React.FC = () => {
     setTransactionModalOpen(true);
   };
 
-  const incomeTransactions = displayedTransactions.filter((t) => t.type === 'INCOME');
+  const incomeTransactions = monthTransactions.filter((t) => t.type === 'INCOME');
 
   const defaultTxDate = selectedMonth === getCurrentMonthStr()
     ? new Date().toISOString().split('T')[0]
@@ -988,6 +1001,8 @@ const MainDashboard: React.FC = () => {
             <MonthSelector
               selectedMonth={selectedMonth}
               isCurrentMonth={isCurrentMonth}
+              dateMode={dateMode}
+              onChangeDateMode={setDateMode}
               formatMonthLabel={formatMonthLabel}
               getCurrentMonthStr={getCurrentMonthStr}
               onPrevMonth={handlePrevMonth}
@@ -1530,7 +1545,7 @@ const MainDashboard: React.FC = () => {
                 <AnalyticsSection
                   analytics={analytics}
                   budgets={budgets}
-                  transactions={transactions}
+                  transactions={monthTransactions}
                   recurringBills={recurringBills}
                   totalIncome={summary.totalIncome}
                   totalExpense={summary.totalExpense}
@@ -1755,9 +1770,10 @@ const MainDashboard: React.FC = () => {
         isOpen={importModalOpen}
         onClose={() => setImportModalOpen(false)}
         accounts={accounts}
-        onImportCompleted={(importedMonth?: string) => {
-          if (importedMonth) {
-            setSelectedMonth(importedMonth);
+        onImportCompleted={(importedMonth?: string, invoiceDueMonth?: string) => {
+          const targetMonth = dateMode === 'SETTLEMENT' && invoiceDueMonth ? invoiceDueMonth : importedMonth;
+          if (targetMonth) {
+            setSelectedMonth(targetMonth);
           }
           if (user?.id) {
             trackStatementImported('EXCEL', 1);
@@ -2071,7 +2087,7 @@ const MainDashboard: React.FC = () => {
         selectedMonth={selectedMonth}
         summary={summary}
         categoryDistribution={analytics?.categoryDistribution || []}
-        transactions={transactions}
+        transactions={monthTransactions}
         savingsGoals={savingsGoals}
         privacyMode={privacyMode}
       />

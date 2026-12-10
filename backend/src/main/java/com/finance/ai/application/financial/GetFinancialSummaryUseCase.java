@@ -27,8 +27,15 @@ public class GetFinancialSummaryUseCase {
 
     @Transactional(readOnly = true)
     public FinancialSummaryResult execute(UUID userId, LocalDate startDate, LocalDate endDate) {
+        return execute(userId, startDate, endDate, TransactionDateMode.ACCRUAL);
+    }
+
+    @Transactional(readOnly = true)
+    public FinancialSummaryResult execute(UUID userId, LocalDate startDate, LocalDate endDate, TransactionDateMode dateMode) {
         var transactions = (startDate != null && endDate != null)
-                ? transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate)
+                ? (dateMode == TransactionDateMode.SETTLEMENT
+                        ? transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, TransactionDateMode.SETTLEMENT)
+                        : transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate))
                 : transactionRepository.findAllByUserId(userId);
 
         var totalIncome = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_EVEN);

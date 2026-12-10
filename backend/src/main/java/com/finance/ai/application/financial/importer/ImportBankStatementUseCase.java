@@ -26,6 +26,7 @@ public class ImportBankStatementUseCase {
 
     // Tolerância de arredondamento de centavos entre a 1ª parcela (resíduo) e as demais parcelas (ex: 118,34 vs 118,33)
     private static final BigDecimal INSTALLMENT_CENT_TOLERANCE = new BigDecimal("0.10");
+    private static final java.util.regex.Pattern NOTES_EXTERNAL_ID_PATTERN = java.util.regex.Pattern.compile("\\[ID:\\s*([^\\]]+)\\]");
 
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
@@ -49,11 +50,17 @@ public class ImportBankStatementUseCase {
 
     @Transactional
     public ImportStatementResult execute(UUID userId, UUID accountId, String fileName, byte[] fileBytes) throws IOException {
-        return execute(userId, accountId, fileName, fileBytes, null);
+        return execute(userId, accountId, fileName, fileBytes, null, null);
     }
 
     @Transactional
     public ImportStatementResult execute(UUID userId, UUID accountId, String fileName, byte[] fileBytes, Boolean isCreditCard) throws IOException {
+        return execute(userId, accountId, fileName, fileBytes, isCreditCard, null);
+    }
+
+    @Transactional
+    public ImportStatementResult execute(UUID userId, UUID accountId, String fileName, byte[] fileBytes,
+                                         Boolean isCreditCard, java.time.LocalDate invoiceDueDate) throws IOException {
         UUID targetAccountId = accountId;
         if (targetAccountId == null) {
             var userAccounts = accountRepository.findAllByUserId(userId);
@@ -80,7 +87,10 @@ public class ImportBankStatementUseCase {
             fileType = "CSV";
         }
 
-        boolean detectedCard = Boolean.TRUE.equals(isCreditCard) || (isCreditCard == null && isCardFileName(cleanName)) || "PDF".equals(fileType);
+        boolean detectedCard = Boolean.TRUE.equals(isCreditCard)
+                || (isCreditCard == null && isCardFileName(cleanName))
+                || "PDF".equals(fileType)
+                || ("OFX".equals(fileType) && isCreditCardOfxContent(fileBytes));
 
         List<ParsedTransactionItem> parsedItems;
         try (InputStream is = new ByteArrayInputStream(fileBytes)) {
@@ -103,16 +113,33 @@ public class ImportBankStatementUseCase {
             );
         }
 
+        // Em faturas de cartão, compras estornadas no mesmo ciclo vêm como um par (DEBIT + CREDIT de mesmo valor/FITID).
+        // Anula ambos os lados para evitar tanto "despesa fantasma" quanto "entrada falsa" em Minhas Entradas.
+        Set<Integer> cancelledPairIndices = detectedCard
+                ? findPairedCreditCardRefundIndices(parsedItems)
+                : Set.of();
+
         // Carrega transações existentes do usuário para deduplicação inteligente e conciliação de parcelas
         var existingTransactions = transactionRepository.findAllByUserId(userId);
-        Set<String> existingSignatures = new HashSet<>();
+        Set<String> existingExternalKeys = new HashSet<>();
+        java.util.Map<String, Transaction> existingByExternalKey = new java.util.HashMap<>();
+        Set<String> existingLegacySignatures = new HashSet<>();
+        java.util.Map<String, Transaction> existingByLegacySig = new java.util.HashMap<>();
         java.util.Map<String, java.util.List<Transaction>> existingInstallmentsByBaseKey = new java.util.HashMap<>();
 
         for (var tx : existingTransactions) {
             if (targetAccountId.equals(tx.getAccountId()) || tx.getAccountId() == null) {
-                // Assinatura exata: data|valor|descrição simplificada
-                String sig = tx.getAccrualDate() + "|" + tx.getAmount() + "|" + tx.getDescription().toLowerCase().trim();
-                existingSignatures.add(sig);
+                String existingExtId = extractExternalIdFromNotes(tx.getNotes());
+                if (existingExtId != null) {
+                    String extKey = buildExternalKey(existingExtId, tx.getType());
+                    existingExternalKeys.add(extKey);
+                    existingByExternalKey.putIfAbsent(extKey, tx);
+                } else {
+                    // Assinatura sem FITID (CSV, Excel, PDF ou lançamento manual)
+                    String sig = buildLegacySignature(tx.getAccrualDate(), tx.getType(), tx.getAmount(), tx.getDescription());
+                    existingLegacySignatures.add(sig);
+                    existingByLegacySig.putIfAbsent(sig, tx);
+                }
 
                 // Chave base de parcela (sem valor exato, para tolerar diferença de centavo residual entre 1ª e demais parcelas)
                 var matchOpt = installmentDetector.detect(tx.getDescription());
@@ -130,20 +157,36 @@ public class ImportBankStatementUseCase {
         var batchId = UUID.randomUUID();
         java.util.Map<String, UUID> batchRecurringGroupIds = new java.util.HashMap<>();
 
-        for (var item : parsedItems) {
-            String itemSig = item.date() + "|" + item.amount() + "|" + item.description().toLowerCase().trim();
+        for (int idx = 0; idx < parsedItems.size(); idx++) {
+            if (cancelledPairIndices.contains(idx)) {
+                skippedCount++;
+                continue;
+            }
+
+            var item = parsedItems.get(idx);
 
             TransactionType type;
+            boolean isCardRefundCredit = false;
             if (item.isExpense()) {
                 type = TransactionType.EXPENSE;
             } else {
                 // Se for pagamento de fatura, registra como INVOICE_PAYMENT para prevenir distorção e dupla contagem
                 if (isInvoicePaymentDescription(item.description())) {
                     type = TransactionType.INVOICE_PAYMENT;
+                } else if (detectedCard) {
+                    // Estorno/crédito avulso em fatura de cartão não é renda/salário (INCOME):
+                    // registra como INVOICE_PAYMENT para não poluir "Minhas Entradas" nem distorcer receitas.
+                    type = TransactionType.INVOICE_PAYMENT;
+                    isCardRefundCredit = true;
                 } else {
                     type = TransactionType.INCOME;
                 }
             }
+
+            String itemExtKey = (item.externalId() != null && !item.externalId().isBlank())
+                    ? buildExternalKey(item.externalId().trim(), type)
+                    : null;
+            String itemLegacySig = buildLegacySignature(item.date(), type, item.amount(), item.description());
 
             var origin = switch (fileType) {
                 case "OFX" -> TransactionOrigin.OFX_IMPORT;
@@ -176,7 +219,35 @@ public class ImportBankStatementUseCase {
                 }
             }
 
-            boolean isExactDuplicate = existingSignatures.contains(itemSig);
+            // Data de vencimento da fatura (settlementDate): quando o usuário informa para fatura de cartão,
+            // preserva accrualDate na data real do gasto e grava settlementDate no vencimento da fatura.
+            java.time.LocalDate resolvedSettlementDate = (detectedCard && invoiceDueDate != null && type == TransactionType.EXPENSE)
+                    ? invoiceDueDate
+                    : item.date();
+
+            // Deduplicação exata:
+            // - Se tem FITID (OFX), compara por FITID+tipo (permitindo 2 compras reais no mesmo dia com FITIDs distintos)
+            //   e também reconcilia com lançamento legado/manual sem FITID de mesma assinatura.
+            // - Sem FITID (CSV/Excel/PDF), usa a assinatura completa data|tipo|valor|descrição.
+            boolean isExactDuplicate;
+            Transaction matchedExactTx = null;
+            if (itemExtKey != null) {
+                if (existingExternalKeys.contains(itemExtKey)) {
+                    isExactDuplicate = true;
+                    matchedExactTx = existingByExternalKey.get(itemExtKey);
+                } else if (existingLegacySignatures.contains(itemLegacySig)) {
+                    isExactDuplicate = true;
+                    matchedExactTx = existingByLegacySig.get(itemLegacySig);
+                } else {
+                    isExactDuplicate = false;
+                }
+            } else {
+                isExactDuplicate = existingLegacySignatures.contains(itemLegacySig);
+                if (isExactDuplicate) {
+                    matchedExactTx = existingByLegacySig.get(itemLegacySig);
+                }
+            }
+
             Transaction matchedExistingInstallment = (installmentBaseKey != null)
                     ? findMatchingInstallment(existingInstallmentsByBaseKey, installmentBaseKey, item.amount())
                     : null;
@@ -189,47 +260,86 @@ public class ImportBankStatementUseCase {
                 // Se era uma projeção automática prévia do mês anterior, atualiza para lançamento oficial com data e valor reais da fatura
                 if (isInstallmentDuplicate) {
                     var existingTx = matchedExistingInstallment;
-                    if (existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente")) {
+                    boolean isProjected = existingTx.getNotes() != null && existingTx.getNotes().contains("projetada automaticamente");
+                    boolean needsSettlementUpdate = detectedCard && invoiceDueDate != null
+                            && !resolvedSettlementDate.equals(existingTx.getSettlementDate());
+                    if (isProjected || needsSettlementUpdate) {
                         String notesPrefix = (recurringGroupId != null)
                                 ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
                                 : "";
+                        String updatedNotes = isProjected
+                                ? notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "") + " [Conciliado com fatura]"
+                                : existingTx.getNotes();
+                        java.time.LocalDate updatedSettlement = (detectedCard && invoiceDueDate != null)
+                                ? resolvedSettlementDate
+                                : (existingTx.getSettlementDate() != null ? existingTx.getSettlementDate() : item.date());
                         var updated = existingTx.withUpdates(
                                 existingTx.getType(),
-                                item.amount(),
-                                item.date(),
-                                item.date(),
-                                item.description(),
+                                isProjected ? item.amount() : existingTx.getAmount(),
+                                isProjected ? item.date() : existingTx.getAccrualDate(),
+                                updatedSettlement,
+                                isProjected ? item.description() : existingTx.getDescription(),
                                 existingTx.getAccountId(),
                                 existingTx.getDestinationAccountId(),
                                 existingTx.getCategoryId(),
-                                notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "") + " [Conciliado com fatura]"
+                                updatedNotes
                         );
                         transactionRepository.save(updated);
                         replaceInInstallmentBucket(existingInstallmentsByBaseKey, installmentBaseKey, existingTx.getId(), updated);
                     }
+                } else if (detectedCard && invoiceDueDate != null && type == TransactionType.EXPENSE && matchedExactTx != null) {
+                    // Se o usuário reimportou uma fatura já existente agora informando o vencimento, enriquece settlementDate sem duplicar
+                    if (!resolvedSettlementDate.equals(matchedExactTx.getSettlementDate())) {
+                        var updated = matchedExactTx.withUpdates(
+                                matchedExactTx.getType(),
+                                matchedExactTx.getAmount(),
+                                matchedExactTx.getAccrualDate(),
+                                resolvedSettlementDate,
+                                matchedExactTx.getDescription(),
+                                matchedExactTx.getAccountId(),
+                                matchedExactTx.getDestinationAccountId(),
+                                matchedExactTx.getCategoryId(),
+                                matchedExactTx.getNotes()
+                        );
+                        transactionRepository.save(updated);
+                        if (itemExtKey != null) {
+                            existingByExternalKey.put(itemExtKey, updated);
+                        } else {
+                            existingByLegacySig.put(itemLegacySig, updated);
+                        }
+                    }
                 }
             } else {
-                // Cria o lançamento atual no mês da fatura
+                // Cria o lançamento atual sempre na data real do gasto (accrualDate) e vencimento na fatura (settlementDate)
                 String notesPrefix = (recurringGroupId != null)
                         ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + itemMatchOpt.get().current() + "/" + itemMatchOpt.get().total() + ") | "
                         : "";
+                String refundSuffix = isCardRefundCredit ? " [Crédito/Estorno em fatura]" : "";
 
                 var transaction = Transaction.create(
                         userId,
                         type,
                         item.amount(),
                         item.date(),
-                        item.date(),
+                        resolvedSettlementDate,
                         item.description(),
                         targetAccountId,
                         null,
                         categoryId,
                         origin,
-                        notesPrefix + "Importado via " + fileType + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "")
+                        notesPrefix + "Importado via " + fileType
+                                + (item.externalId() != null ? " [ID: " + item.externalId() + "]" : "")
+                                + refundSuffix
                 );
 
                 transactionRepository.save(transaction);
-                existingSignatures.add(itemSig);
+                if (itemExtKey != null) {
+                    existingExternalKeys.add(itemExtKey);
+                    existingByExternalKey.put(itemExtKey, transaction);
+                } else {
+                    existingLegacySignatures.add(itemLegacySig);
+                    existingByLegacySig.put(itemLegacySig, transaction);
+                }
                 if (installmentBaseKey != null) {
                     existingInstallmentsByBaseKey.computeIfAbsent(installmentBaseKey, k -> new java.util.ArrayList<>()).add(transaction);
                 }
@@ -245,24 +355,31 @@ public class ImportBankStatementUseCase {
                     for (int p = m.current() + 1; p <= m.total(); p++) {
                         int monthsAhead = p - m.current();
                         java.time.LocalDate futureDate = item.date().plusMonths(monthsAhead);
+                        java.time.LocalDate futureSettlementDate = (detectedCard && invoiceDueDate != null)
+                                ? invoiceDueDate.plusMonths(monthsAhead)
+                                : futureDate;
                         String futureDesc = installmentDetector.generateNextInstallmentDescription(item.description(), m, p);
                         var futureYm = java.time.YearMonth.from(futureDate);
                         String futureBaseKey = buildInstallmentBaseKey(futureYm, m.cleanMerchant(), p, m.total());
-                        String futureExactSig = futureDate + "|" + item.amount() + "|" + futureDesc.toLowerCase().trim();
+                        String futureExactSig = buildLegacySignature(futureDate, TransactionType.EXPENSE, item.amount(), futureDesc);
 
                         Transaction existingFuture = findMatchingInstallment(existingInstallmentsByBaseKey, futureBaseKey, item.amount());
 
                         if (existingFuture != null) {
-                            // Já existe parcela projetada neste mês futuro: se houver diferença de centavo/data, atualiza in-place sem duplicar
+                            // Já existe parcela projetada neste mês futuro: se houver diferença de centavo/data/vencimento, atualiza in-place sem duplicar
                             boolean isProjectedFuture = existingFuture.getNotes() != null && existingFuture.getNotes().contains("projetada automaticamente");
                             boolean amountDiffers = existingFuture.getAmount().compareTo(item.amount()) != 0;
                             boolean dateDiffers = !existingFuture.getAccrualDate().equals(futureDate);
-                            if (isProjectedFuture && (amountDiffers || dateDiffers)) {
+                            java.time.LocalDate effectiveFutureSettlement = (detectedCard && invoiceDueDate != null)
+                                    ? futureSettlementDate
+                                    : (existingFuture.getSettlementDate() != null ? existingFuture.getSettlementDate() : futureDate);
+                            boolean settlementDiffers = !effectiveFutureSettlement.equals(existingFuture.getSettlementDate());
+                            if (isProjectedFuture && (amountDiffers || dateDiffers || settlementDiffers)) {
                                 var updatedFuture = existingFuture.withUpdates(
                                         existingFuture.getType(),
                                         item.amount(),
                                         futureDate,
-                                        futureDate,
+                                        effectiveFutureSettlement,
                                         existingFuture.getDescription(),
                                         existingFuture.getAccountId(),
                                         existingFuture.getDestinationAccountId(),
@@ -272,7 +389,7 @@ public class ImportBankStatementUseCase {
                                 transactionRepository.save(updatedFuture);
                                 replaceInInstallmentBucket(existingInstallmentsByBaseKey, futureBaseKey, existingFuture.getId(), updatedFuture);
                             }
-                        } else if (!existingSignatures.contains(futureExactSig)) {
+                        } else if (!existingLegacySignatures.contains(futureExactSig)) {
                             String futureNotesPrefix = (recurringGroupId != null)
                                     ? "RECURRING_EXPENSE:" + recurringGroupId + " (" + p + "/" + m.total() + ") | "
                                     : "";
@@ -282,7 +399,7 @@ public class ImportBankStatementUseCase {
                                     TransactionType.EXPENSE,
                                     item.amount(),
                                     futureDate,
-                                    futureDate,
+                                    futureSettlementDate,
                                     futureDesc,
                                     targetAccountId,
                                     null,
@@ -292,7 +409,8 @@ public class ImportBankStatementUseCase {
                             );
 
                             transactionRepository.save(futureTx);
-                            existingSignatures.add(futureExactSig);
+                            existingLegacySignatures.add(futureExactSig);
+                            existingByLegacySig.put(futureExactSig, futureTx);
                             existingInstallmentsByBaseKey.computeIfAbsent(futureBaseKey, k -> new java.util.ArrayList<>()).add(futureTx);
                             importedCount++;
                         }
@@ -367,6 +485,103 @@ public class ImportBankStatementUseCase {
                 referenceMonth,
                 referenceMonthDisplay
         );
+    }
+
+    private String buildExternalKey(String externalId, TransactionType type) {
+        return externalId.trim() + "|" + type.name();
+    }
+
+    private String buildLegacySignature(java.time.LocalDate date, TransactionType type, BigDecimal amount, String description) {
+        return date + "|" + type.name() + "|" + amount + "|" + (description != null ? description.toLowerCase().trim() : "");
+    }
+
+    private String extractExternalIdFromNotes(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return null;
+        }
+        var matcher = NOTES_EXTERNAL_ID_PATTERN.matcher(notes);
+        return matcher.find() ? matcher.group(1).trim() : null;
+    }
+
+    private boolean isCreditCardOfxContent(byte[] fileBytes) {
+        if (fileBytes == null || fileBytes.length == 0) {
+            return false;
+        }
+        int inspectLen = Math.min(fileBytes.length, 4096);
+        String header = new String(fileBytes, 0, inspectLen, java.nio.charset.StandardCharsets.ISO_8859_1).toLowerCase();
+        return header.contains("<creditcardmsgsrsv1>")
+                || header.contains("<ccstmtrs>")
+                || header.contains("<ccstmttrnrs>");
+    }
+
+    /**
+     * Identifica pares de compra + estorno na mesma fatura de cartão (efeito líquido R$ 0,00).
+     * Prioridade 1: mesmo FITID (externalId) e mesmo valor exato (padrão Nubank/NuPay).
+     * Prioridade 2: mesma descrição normalizada (ou prefixo "estorno de ...") e mesmo valor exato.
+     */
+    private Set<Integer> findPairedCreditCardRefundIndices(List<ParsedTransactionItem> items) {
+        Set<Integer> cancelled = new HashSet<>();
+        for (int i = 0; i < items.size(); i++) {
+            var credit = items.get(i);
+            if (credit.isExpense() || isInvoicePaymentDescription(credit.description())) {
+                continue;
+            }
+
+            int matchedExpenseIdx = -1;
+
+            // 1º: mesmo FITID (externalId) e mesmo valor exato
+            if (credit.externalId() != null && !credit.externalId().isBlank()) {
+                for (int j = 0; j < items.size(); j++) {
+                    if (j == i || cancelled.contains(j)) continue;
+                    var candidate = items.get(j);
+                    if (!candidate.isExpense()) continue;
+                    if (candidate.amount().compareTo(credit.amount()) == 0
+                            && candidate.externalId() != null
+                            && credit.externalId().trim().equalsIgnoreCase(candidate.externalId().trim())) {
+                        matchedExpenseIdx = j;
+                        break;
+                    }
+                }
+            }
+
+            // 2º: mesma descrição normalizada (ou "estorno de <descrição>") e mesmo valor exato
+            if (matchedExpenseIdx < 0) {
+                String normalizedCreditDesc = normalizeRefundDescription(credit.description());
+                long bestDayDiff = Long.MAX_VALUE;
+                for (int j = 0; j < items.size(); j++) {
+                    if (j == i || cancelled.contains(j)) continue;
+                    var candidate = items.get(j);
+                    if (!candidate.isExpense()) continue;
+                    if (candidate.amount().compareTo(credit.amount()) != 0) continue;
+                    String normalizedCandidateDesc = normalizeRefundDescription(candidate.description());
+                    if (!normalizedCreditDesc.isBlank() && normalizedCreditDesc.equals(normalizedCandidateDesc)) {
+                        long dayDiff = (credit.date() != null && candidate.date() != null)
+                                ? Math.abs(java.time.temporal.ChronoUnit.DAYS.between(credit.date(), candidate.date()))
+                                : 0;
+                        if (dayDiff < bestDayDiff) {
+                            bestDayDiff = dayDiff;
+                            matchedExpenseIdx = j;
+                        }
+                    }
+                }
+            }
+
+            if (matchedExpenseIdx >= 0) {
+                cancelled.add(i);
+                cancelled.add(matchedExpenseIdx);
+            }
+        }
+        return cancelled;
+    }
+
+    private String normalizeRefundDescription(String desc) {
+        if (desc == null) return "";
+        String lower = desc.toLowerCase().trim()
+                .replaceAll("^estorno\\s+(de\\s+|em\\s+fatura\\s+)?", "")
+                .replaceAll("^cancelamento\\s+(de\\s+)?", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return lower;
     }
 
     private String buildInstallmentBaseKey(java.time.YearMonth ym, String cleanMerchant, int current, int total) {

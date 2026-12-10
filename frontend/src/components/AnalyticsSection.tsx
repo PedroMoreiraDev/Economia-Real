@@ -56,11 +56,22 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   globalLimit,
   privacyMode,
 }) => {
+  // Estado para o simulador de redução de gastos reais (declarado antes de qualquer retorno condicional - Rules of Hooks)
+  const [expenseModalConfig, setExpenseModalConfig] = React.useState<{
+    isOpen: boolean;
+    mode: ReductionFocusMode;
+  }>({
+    isOpen: false,
+    mode: 'DELIVERY',
+  });
+
   if (!analytics) return null;
 
   const formatBRL = (val: number | undefined) => formatBRLGlobal(val, privacyMode);
 
   const { monthlyEvolution, categoryDistribution, burnRate } = analytics;
+  const effectiveBudget = burnRate.monthlyBudgetTotal > 0 ? burnRate.monthlyBudgetTotal : (globalLimit || 0);
+  const budgetConsumptionPct = effectiveBudget > 0 ? Math.round((burnRate.spentSoFar / effectiveBudget) * 100) : 0;
 
   // Total de receitas e despesas do mês corrente
   const totalIncome = propTotalIncome !== undefined && propTotalIncome > 0
@@ -70,15 +81,6 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   const totalExpense = propTotalExpense !== undefined && propTotalExpense > 0
     ? propTotalExpense
     : (monthlyEvolution.length > 0 ? (monthlyEvolution[monthlyEvolution.length - 1].expense || 0) : 0);
-
-  // Estado para o simulador de redução de gastos reais
-  const [expenseModalConfig, setExpenseModalConfig] = React.useState<{
-    isOpen: boolean;
-    mode: ReductionFocusMode;
-  }>({
-    isOpen: false,
-    mode: 'DELIVERY',
-  });
 
   return (
     <div className="space-y-6">
@@ -209,17 +211,17 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
         </div>
 
         {/* Termômetro e Barra de Progresso com Marcador de Tempo */}
-        {(burnRate.monthlyBudgetTotal > 0 || (globalLimit && globalLimit > 0)) && (
+        {effectiveBudget > 0 && (
           <div className="space-y-2 pt-2">
             <div className="flex justify-between items-center text-xs font-bold text-[#526B61] dark:text-[#9AB3A8] font-numeric">
-              <span>Consumo do Orçamento: <strong>{burnRate.monthlyBudgetTotal > 0 ? Math.round((burnRate.spentSoFar / burnRate.monthlyBudgetTotal) * 100) : 0}%</strong></span>
+              <span>Consumo do Orçamento: <strong>{budgetConsumptionPct}%</strong></span>
               <span>Tempo Transcorrido: <strong>{Math.round((burnRate.daysElapsed / burnRate.totalDaysInMonth) * 100)}%</strong> do mês</span>
             </div>
             
             <div className="relative">
               <div className="progress-duo-track h-3.5">
                 <div
-                  style={{ width: `${Math.min(100, burnRate.monthlyBudgetTotal > 0 ? Math.round((burnRate.spentSoFar / burnRate.monthlyBudgetTotal) * 100) : 0)}%` }}
+                  style={{ width: `${Math.min(100, budgetConsumptionPct)}%` }}
                   className={`progress-duo-fill ${
                     burnRate.burnStatus === 'CRITICAL'
                       ? 'bg-[#B93838]'

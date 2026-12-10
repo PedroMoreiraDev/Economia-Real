@@ -2,6 +2,7 @@ package com.finance.ai.presentation.financial.analytics;
 
 import com.finance.ai.application.financial.analytics.GetAnalyticsOverviewUseCase;
 import com.finance.ai.application.financial.analytics.dto.AnalyticsOverviewDto;
+import com.finance.ai.domain.financial.TransactionDateMode;
 import com.finance.ai.infrastructure.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -33,12 +34,15 @@ public class AnalyticsController {
     @Operation(summary = "Retorna visão analítica completa: histórico de 6 meses, gráfico de categorias e ritmo de queima")
     public ResponseEntity<AnalyticsOverviewDto> getOverview(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month) {
+            @RequestParam(value = "month", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate month,
+            @RequestParam(value = "dateMode", required = false, defaultValue = "ACCRUAL") TransactionDateMode dateMode) {
 
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
         LocalDate targetMonth = month != null ? month : LocalDate.now();
-        var overview = analyticsOverviewUseCase.execute(user.userId(), targetMonth);
+        var overview = (dateMode == TransactionDateMode.SETTLEMENT)
+                ? analyticsOverviewUseCase.execute(user.userId(), targetMonth, TransactionDateMode.SETTLEMENT)
+                : analyticsOverviewUseCase.execute(user.userId(), targetMonth);
         return ResponseEntity.ok(overview);
     }
 }

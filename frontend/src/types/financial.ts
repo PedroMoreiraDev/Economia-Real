@@ -34,6 +34,7 @@ export interface CreateCategoryPayload {
 export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'INVOICE_PAYMENT';
 export type TransactionStatus = 'PENDING' | 'COMPLETED' | 'REFUNDED';
 export type TransactionOrigin = 'MANUAL' | 'CSV_IMPORT' | 'OFX_IMPORT' | 'AI_TEXT' | 'AI_AUDIO';
+export type TransactionDateMode = 'ACCRUAL' | 'SETTLEMENT';
 
 export interface Transaction {
   id: string;

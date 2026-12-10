@@ -487,22 +487,31 @@ export const StatementTable: React.FC<StatementTableProps> = ({
 
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {tx.origin === 'AI_TEXT' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full">
-                            <Sparkles className="w-2.5 h-2.5" /> IA
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#102D25] dark:text-[#D4A94F] bg-[#F7EFE0] dark:bg-[#16382E] border border-[#D4A94F]/50 px-2 py-0.5 rounded-full">
+                            <Sparkles className="w-2.5 h-2.5 text-[#D4A94F]" /> IA
                           </span>
                         ) : tx.origin === 'AI_AUDIO' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 px-2 py-0.5 rounded-full">
-                            <Mic className="w-2.5 h-2.5" /> Voz
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#102D25] dark:text-[#D4A94F] bg-[#F7EFE0] dark:bg-[#16382E] border border-[#D4A94F]/50 px-2 py-0.5 rounded-full">
+                            <Mic className="w-2.5 h-2.5 text-[#D4A94F]" /> Voz
                           </span>
                         ) : tx.origin === 'CSV_IMPORT' ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
                             <FileSpreadsheet className="w-2.5 h-2.5 stroke-[2.5]" /> CSV
                           </span>
                         ) : tx.origin === 'OFX_IMPORT' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#1C4939] dark:text-[#E8E4D9] bg-[#E8E4D9] dark:bg-[#16382E] border border-[#C8C1B0] dark:border-[#214E3E] px-2 py-0.5 rounded-full">
                             <FileText className="w-2.5 h-2.5 stroke-[2.5]" /> OFX
                           </span>
                         ) : null}
+
+                        {tx.settlementDate && tx.settlementDate !== tx.accrualDate && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#102D25] dark:text-[#D4A94F] bg-[#F7EFE0] dark:bg-[#16382E] border border-[#D4A94F]/55 px-2 py-0.5 rounded-full font-numeric"
+                            title={`Vencimento da fatura em ${tx.settlementDate.split('-').reverse().join('/')}`}
+                          >
+                            Venc. {tx.settlementDate.split('-')[2]}/{tx.settlementDate.split('-')[1]}
+                          </span>
+                        )}
 
                         {tx.type === 'INCOME' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black">
@@ -588,7 +597,13 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                           <span className="font-numeric font-black text-slate-400 text-sm">••••••</span>
                         ) : (
                           <div className="inline-flex items-center justify-end gap-1">
-                            <span className={`text-xs font-black select-none ${tx.type === 'INCOME' ? 'text-[#10B981]' : 'text-rose-500'}`}>
+                            <span className={`text-xs font-black select-none ${
+                              tx.type === 'INCOME'
+                                ? 'text-[#10B981]'
+                                : tx.type === 'EXPENSE'
+                                  ? 'text-rose-500'
+                                  : 'text-amber-700 dark:text-amber-400'
+                            }`}>
                               {tx.type === 'EXPENSE' ? '-' : (tx.type === 'INCOME' ? '+' : '')} R$
                             </span>
                             <InlineCurrencyInput
@@ -755,6 +770,15 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                               </span>
                             ) : null}
 
+                            {tx.settlementDate && tx.settlementDate !== tx.accrualDate && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-[#102D25] bg-[#F7EFE0] border border-[#D4A94F]/55 px-1.5 py-0.2 rounded-md shrink-0 font-numeric"
+                                title={`Vencimento da fatura em ${tx.settlementDate.split('-').reverse().join('/')}`}
+                              >
+                                Venc. {tx.settlementDate.split('-')[2]}/{tx.settlementDate.split('-')[1]}
+                              </span>
+                            )}
+
                             {tx.type === 'TRANSFER' && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-md bg-[#E8E4D9] text-[#1C4939] border border-[#C8C1B0] text-[9px] font-extrabold shrink-0">
                                 <ArrowLeftRight className="h-2.5 w-2.5 stroke-[2.5]" /> Transf.
@@ -792,7 +816,11 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                           ) : (
                             <div className="inline-flex items-center justify-end gap-1 group/amt">
                               <span className={`text-[11px] font-black select-none ${
-                                tx.type === 'INCOME' ? 'text-[#10B981]' : 'text-rose-500'
+                                tx.type === 'INCOME'
+                                  ? 'text-[#10B981]'
+                                  : tx.type === 'EXPENSE'
+                                    ? 'text-rose-500'
+                                    : 'text-amber-700 dark:text-amber-400'
                               }`}>
                                 {tx.type === 'EXPENSE' ? '-' : (tx.type === 'INCOME' ? '+' : '')} R$
                               </span>

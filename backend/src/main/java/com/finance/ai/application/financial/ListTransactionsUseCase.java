@@ -1,6 +1,7 @@
 package com.finance.ai.application.financial;
 
 import com.finance.ai.domain.financial.Transaction;
+import com.finance.ai.domain.financial.TransactionDateMode;
 import com.finance.ai.domain.financial.TransactionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +21,15 @@ public class ListTransactionsUseCase {
 
     @Transactional(readOnly = true)
     public List<Transaction> execute(UUID userId, LocalDate startDate, LocalDate endDate) {
+        return execute(userId, startDate, endDate, TransactionDateMode.ACCRUAL);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Transaction> execute(UUID userId, LocalDate startDate, LocalDate endDate, TransactionDateMode dateMode) {
         if (startDate != null && endDate != null) {
+            if (dateMode == TransactionDateMode.SETTLEMENT) {
+                return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, TransactionDateMode.SETTLEMENT);
+            }
             return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate);
         }
         return transactionRepository.findAllByUserId(userId);
@@ -28,7 +37,15 @@ public class ListTransactionsUseCase {
 
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<Transaction> executePaged(UUID userId, LocalDate startDate, LocalDate endDate, org.springframework.data.domain.Pageable pageable) {
+        return executePaged(userId, startDate, endDate, TransactionDateMode.ACCRUAL, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<Transaction> executePaged(UUID userId, LocalDate startDate, LocalDate endDate, TransactionDateMode dateMode, org.springframework.data.domain.Pageable pageable) {
         if (startDate != null && endDate != null) {
+            if (dateMode == TransactionDateMode.SETTLEMENT) {
+                return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, TransactionDateMode.SETTLEMENT, pageable);
+            }
             return transactionRepository.findAllByUserIdAndPeriod(userId, startDate, endDate, pageable);
         }
         return transactionRepository.findAllByUserId(userId, pageable);

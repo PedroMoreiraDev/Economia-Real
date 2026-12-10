@@ -18,6 +18,8 @@ public class UpdateTransactionUseCase {
     private final TransactionRepository transactionRepository;
     private final AccountRepository accountRepository;
     private final CategoryRepository categoryRepository;
+    private final com.finance.ai.domain.financial.importer.InstallmentDetector installmentDetector =
+            new com.finance.ai.domain.financial.importer.InstallmentDetector();
 
     public UpdateTransactionUseCase(TransactionRepository transactionRepository,
                                   AccountRepository accountRepository) {
@@ -110,7 +112,13 @@ public class UpdateTransactionUseCase {
             var linked = transactionRepository.findAllByUserIdAndNotesStartingWith(userId, prefix);
             int newDay = accrualDate.getDayOfMonth();
             Integer newSettlementDay = settlementDate != null ? settlementDate.getDayOfMonth() : null;
+            Long settlementMonthOffset = settlementDate != null
+                    ? java.time.temporal.ChronoUnit.MONTHS.between(
+                            java.time.YearMonth.from(accrualDate),
+                            java.time.YearMonth.from(settlementDate))
+                    : null;
             String typeLabel = resolveRecurringTypeLabel(prefix, type);
+            var currentInstallmentMatch = installmentDetector.detect(description.trim());
 
             if (replicateMonths != null && replicateMonths > 0) {
                 int monthsToProject = Math.min(replicateMonths, 60);
@@ -163,13 +171,15 @@ public class UpdateTransactionUseCase {
 
                     LocalDate futureSettlement = null;
                     if (settlementDate != null) {
-                        int maxSettlementDays = monthDate.lengthOfMonth();
+                        LocalDate targetSettlementMonth = settlementDate.plusMonths(i);
+                        int maxSettlementDays = targetSettlementMonth.lengthOfMonth();
                         int sDay = newSettlementDay != null ? newSettlementDay : targetDay;
-                        futureSettlement = monthDate.withDayOfMonth(Math.min(sDay, maxSettlementDays));
+                        futureSettlement = targetSettlementMonth.withDayOfMonth(Math.min(sDay, maxSettlementDays));
                     }
 
+                    String futureDescription = resolveFutureInstallmentDescription(description.trim(), currentInstallmentMatch, i);
                     String counter = totalSeries > 1 ? " (" + (pastCount + i + 1) + "/" + totalSeries + ")" : "";
-                    String futureNotes = prefix + counter + " | " + typeLabel + description.trim() + userNotePart;
+                    String futureNotes = prefix + counter + " | " + typeLabel + futureDescription + userNotePart;
 
                     Transaction linkedTx = existingByYearMonth.get(ym);
                     if (linkedTx != null) {
@@ -178,7 +188,7 @@ public class UpdateTransactionUseCase {
                                 amount,
                                 futureAccrual,
                                 futureSettlement,
-                                description.trim(),
+                                futureDescription,
                                 accountId,
                                 destinationAccountId,
                                 categoryId,
@@ -192,7 +202,7 @@ public class UpdateTransactionUseCase {
                                 amount,
                                 futureAccrual,
                                 futureSettlement,
-                                description.trim(),
+                                futureDescription,
                                 accountId,
                                 destinationAccountId,
                                 categoryId,
@@ -221,22 +231,31 @@ public class UpdateTransactionUseCase {
                         LocalDate futureAccrual = currentAccrual.withDayOfMonth(Math.min(newDay, maxDays));
 
                         LocalDate futureSettlement = null;
-                        if (linkedTx.getSettlementDate() != null) {
-                            int maxSettlementDays = linkedTx.getSettlementDate().lengthOfMonth();
+                        if (settlementDate != null && settlementMonthOffset != null) {
+                            LocalDate targetSettlementMonth = futureAccrual.plusMonths(settlementMonthOffset);
+                            int maxSettlementDays = targetSettlementMonth.lengthOfMonth();
                             int sDay = newSettlementDay != null ? newSettlementDay : newDay;
-                            futureSettlement = linkedTx.getSettlementDate().withDayOfMonth(Math.min(sDay, maxSettlementDays));
+                            futureSettlement = targetSettlementMonth.withDayOfMonth(Math.min(sDay, maxSettlementDays));
+                        } else if (linkedTx.getSettlementDate() != null) {
+                            int maxSettlementDays = linkedTx.getSettlementDate().lengthOfMonth();
+                            futureSettlement = linkedTx.getSettlementDate().withDayOfMonth(Math.min(newDay, maxSettlementDays));
                         }
+
+                        int monthDelta = (int) Math.max(0, java.time.temporal.ChronoUnit.MONTHS.between(
+                                java.time.YearMonth.from(accrualDate),
+                                java.time.YearMonth.from(futureAccrual)));
+                        String futureDescription = resolveFutureInstallmentDescription(description.trim(), currentInstallmentMatch, monthDelta);
 
                         // Preserva a chave e contador da recorrência nas notas
                         String futureCounter = extractRecurringCounter(linkedTx.getNotes());
-                        String futureNotes = prefix + futureCounter + " | " + typeLabel + description.trim() + userNotePart;
+                        String futureNotes = prefix + futureCounter + " | " + typeLabel + futureDescription + userNotePart;
 
                         var updatedFuture = linkedTx.withUpdates(
                                 type,
                                 amount,
                                 futureAccrual,
                                 futureSettlement,
-                                description.trim(),
+                                futureDescription,
                                 accountId,
                                 destinationAccountId,
                                 categoryId,
@@ -249,6 +268,21 @@ public class UpdateTransactionUseCase {
         }
 
         return saved;
+    }
+
+    private String resolveFutureInstallmentDescription(
+            String baseDescription,
+            java.util.Optional<com.finance.ai.domain.financial.importer.InstallmentDetector.InstallmentMatch> matchOpt,
+            int monthsAhead) {
+        if (matchOpt.isEmpty() || monthsAhead <= 0) {
+            return baseDescription;
+        }
+        var m = matchOpt.get();
+        int targetInstallment = m.current() + monthsAhead;
+        if (targetInstallment <= m.total()) {
+            return installmentDetector.generateNextInstallmentDescription(baseDescription, m, targetInstallment);
+        }
+        return baseDescription;
     }
 
     private static String resolveRecurringTypeLabel(String prefix, TransactionType type) {
