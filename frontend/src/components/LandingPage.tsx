@@ -124,7 +124,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </span>
               <span className="flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#F7EFE0] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D4A94F]/45">
                 <Lock className="h-4 w-4 text-[#9A7220] dark:text-[#D4A94F] stroke-[2.5]" />
-                Criptografia AES-256 no Banco
+                Dados Criptografados no Banco
               </span>
               <span className="flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#FAF8F4] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D5CFC0] dark:border-[#285C49]">
                 <CheckCircle2 className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5]" />
@@ -873,7 +873,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <span className="text-[#D4A94F]">Nem Nós Temos Acesso aos Seus Dados.</span>
           </h2>
           <p className="text-xs sm:text-base font-medium text-[#E8E4D9]/85 leading-relaxed max-w-2xl mx-auto">
-            Acreditamos que a sua vida financeira é sagrada e confidencial. Por isso, implementamos Criptografia em Nível de Campo (AES-256-GCM) diretamente no banco de dados: seus lançamentos e anotações são convertidos em dados cifrados antes de tocar o disco.
+            Acreditamos que a sua vida financeira é sagrada e confidencial. Por isso, implementamos criptografia diretamente no banco de dados: seus lançamentos e anotações são convertidos em dados cifrados antes de tocar o disco.
           </p>
         </div>
 
@@ -884,7 +884,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs">
               <Lock className="w-5 h-5 stroke-[2.3]" />
             </div>
-            <h3 className="text-sm font-black text-white">Criptografia AES-256 no Banco</h3>
+            <h3 className="text-sm font-black text-white">Dados Criptografados no Banco</h3>
             <p className="text-xs text-[#B8C7C0] leading-relaxed">
               No banco de dados, compras como "Farmácia", "Aluguel" ou nomes de lojas viram códigos cifrados indecifráveis. Nem os administradores conseguem ler seu extrato.
             </p>
@@ -944,7 +944,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {[
             {
               question: 'Os administradores ou donos do aplicativo conseguem ver o que eu gastei ou comprei?',
-              answer: 'Não! De forma alguma. Nós implementamos Criptografia em Nível de Campo (AES-256-GCM) diretamente no banco de dados. Isso significa que as descrições dos seus gastos, os nomes dos estabelecimentos e as suas anotações pessoais são gravadas de forma cifrada no disco. Nem mesmo quem gerencia os servidores ou o banco de dados tem a capacidade técnica de ler a sua privacidade financeira. Seus dados pertencem única e exclusivamente a você.'
+              answer: 'Não! De forma alguma. Nós implementamos criptografia diretamente no banco de dados. Isso significa que as descrições dos seus gastos, os nomes dos estabelecimentos e as suas anotações pessoais são gravadas de forma cifrada no disco. Nem mesmo quem gerencia os servidores ou o banco de dados tem a capacidade técnica de ler a sua privacidade financeira. Seus dados pertencem única e exclusivamente a você.'
             },
             {
               question: 'Eu preciso conectar a senha da minha conta bancária?',

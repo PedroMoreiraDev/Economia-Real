@@ -756,7 +756,3 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
     </div>
   );
 };
-      </div >
-    </div >
-  );
-};
