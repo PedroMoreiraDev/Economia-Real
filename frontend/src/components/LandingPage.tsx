@@ -17,7 +17,10 @@ import {
   ShieldCheck,
   Lock,
   FileText,
-  Mail
+  Mail,
+  TrendingUp,
+  PiggyBank,
+  Trophy
 } from 'lucide-react';
 import { warmUpBackend } from '../services/authApi';
 import { trackCtaClick } from '../services/telemetryService';
@@ -162,6 +165,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Botões de Alternância das Demonstrações */}
               <div className="grid grid-cols-3 gap-1.5 my-4 p-1.5 bg-[#0A1D17] rounded-xl border border-[#214E3E] relative z-10">
                 <button
+                  type="button"
                   onClick={() => setActiveHeroTab('voice')}
                   className={`py-2 px-1 text-xs font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                     activeHeroTab === 'voice'
@@ -173,6 +177,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Voz
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveHeroTab('statement')}
                   className={`py-2 px-1 text-xs font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                     activeHeroTab === 'statement'
@@ -184,6 +189,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Fatura
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveHeroTab('goals')}
                   className={`py-2 px-1 text-xs font-extrabold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                     activeHeroTab === 'goals'
@@ -245,8 +251,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="p-4 rounded-xl bg-[#16382E] border border-[#285E4B] space-y-2 text-center">
                       <UploadCloud className="h-8 w-8 text-[#D4A94F] mx-auto" />
                       <div>
-                        <p className="text-xs font-extrabold text-[#E8E4D9]">fatura_nubank_outubro.csv</p>
-                        <p className="text-[11px] font-semibold text-[#D4A94F]">54 transações categorizadas</p>
+                        <p className="text-xs font-extrabold text-[#E8E4D9]">fatura_nubank_outubro.ofx</p>
+                        <p className="text-[11px] font-semibold text-[#D4A94F]">54 compras + parcelas futuras projetadas</p>
                       </div>
                     </div>
 
@@ -257,13 +263,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <span className="font-extrabold text-[#E8E4D9] font-numeric">- R$ 24,90</span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-[#0A1D17] border border-[#214E3E] flex items-center justify-between text-xs font-bold">
-                        <span className="text-[#E8E4D9]">POSTO SHELL COMBUSTIVEL</span>
-                        <span className="text-[#78C6A3] bg-[#16382E] px-2 py-0.5 rounded border border-[#2B6B54] font-bold">Veículo</span>
+                        <span className="text-[#E8E4D9]">LOJA TECH • 2/6</span>
+                        <span className="text-[#78C6A3] bg-[#16382E] px-2 py-0.5 rounded border border-[#2B6B54] font-bold">Compras</span>
                         <span className="font-extrabold text-[#E8E4D9] font-numeric">- R$ 150,00</span>
                       </div>
                     </div>
                     <p className="text-[11px] font-bold text-center text-[#D4A94F]">
-                      ✓ Sem duplicar pagamentos de cartão de crédito
+                      ✓ OFX, CSV, Excel e PDF • Sem duplicar faturas
                     </p>
                   </div>
                 )}
@@ -305,7 +311,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Botão de Rodapé do Mockup */}
               <div className="pt-4 border-t border-[#214E3E] relative z-10">
                 <button
-                  onClick={onOpenRegister}
+                  type="button"
+                  onClick={() => {
+                    trackCtaClick('hero_mockup_register_btn', 'landing_hero_mockup');
+                    onOpenRegister();
+                  }}
+                  onMouseEnter={warmUpBackend}
+                  onTouchStart={warmUpBackend}
                   className="w-full btn-duo btn-duo-yellow text-xs sm:text-sm py-3 flex items-center justify-center gap-2"
                 >
                   <Sparkles className="h-4 w-4 text-[#102D25]" />
@@ -357,7 +369,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div className="pt-3 border-t border-[#E2DDD0] dark:border-[#214E3E] flex items-center gap-2 text-xs font-bold text-[#B93838] dark:text-rose-400">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>92% das pessoas abandonam em 15 dias</span>
+              <span>A maioria abandona logo nas primeiras semanas</span>
             </div>
           </div>
 
@@ -393,7 +405,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <Zap className="h-6 w-6 stroke-[2.3]" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4A94F] text-[#102D25] text-xs font-extrabold uppercase tracking-wider shadow-xs">
-                  <Sparkles className="h-3.5 w-3.5" /> Padrão Institucional
+                  <Sparkles className="h-3.5 w-3.5" /> Sem Atrito • Com I.A
                 </span>
               </div>
               <h3 className="text-xl font-extrabold text-[#E8E4D9] flex items-center gap-2">
@@ -497,13 +509,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               
               <div className="lg:col-span-5 order-2 lg:order-1 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-[#1C4939] text-[#E8E4D9] border border-[#2B6B54] font-extrabold text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-1 rounded-lg bg-[#1C4939] text-[#E8E4D9] border border-[#2B6B54] font-extrabold text-xs">
                       OFX
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#D4A94F] text-[#102D25] font-extrabold text-xs">
-                      CSV / PDF
+                    <span className="px-2 py-1 rounded-lg bg-[#D4A94F] text-[#102D25] font-extrabold text-xs">
+                      CSV • Excel • PDF
                     </span>
                   </div>
                   <span className="text-[11px] font-bold text-[#D4A94F] bg-[#16382E] px-2.5 py-0.5 rounded-full border border-[#D4A94F]/30">
@@ -549,7 +561,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </li>
                   <li className="flex items-center gap-2.5">
                     <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
-                    <strong className="text-[#102D25] dark:text-[#E8E4D9]">Sem dupla contagem:</strong> O pagamento da fatura não duplica suas despesas
+                    <strong className="text-[#102D25] dark:text-[#E8E4D9]">Sem dupla contagem:</strong> Projeta parcelas futuras (X/Y) e alterna entre <em>Venc. da Fatura</em> ou <em>Data do Gasto</em>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
@@ -613,13 +625,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                 </div>
                 <p className="text-[11px] font-bold text-[#D4A94F] text-center">
-                  Rebalanceamento determinístico mantendo 100% da sua meta.
+                  Recálculo automático mantendo 100% da sua meta.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Card 4: Alerta Preventivo de Limite */}
+          {/* Card 4: Alerta Preventivo de Limite & Ritmo de Gastos */}
           <div className="card-duo p-6 sm:p-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               
@@ -628,12 +640,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div className="flex items-center justify-between text-xs font-bold">
                     <span className="flex items-center gap-1.5 text-[#D4A94F]">
                       <AlertTriangle className="h-4 w-4 text-[#D4A94F]" />
-                      Gatilho de Alerta: 80%
+                      Ritmo de Gastos (Burn Rate)
                     </span>
-                    <span className="text-[#102D25] bg-[#D4A94F] font-extrabold px-2 py-0.5 rounded text-[10px]">Alerta Global</span>
+                    <span className="text-[#102D25] bg-[#D4A94F] font-extrabold px-2 py-0.5 rounded text-[10px]">Atenção</span>
                   </div>
                   <p className="text-xs font-medium text-[#E8E4D9]/85 leading-snug">
-                    O sistema sinaliza automaticamente quando qualquer categoria atinge seu limite de segurança, mostrando exatamente quantos reais restam.
+                    O sistema sinaliza automaticamente quando qualquer categoria se aproxima do limite e projeta quanto você vai gastar até o fim do mês no ritmo atual.
                   </p>
                 </div>
                 <div className="text-center pt-1">
@@ -646,22 +658,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="lg:col-span-7 order-1 lg:order-2 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold">
                   <AlertTriangle className="h-4 w-4" />
-                  Alerta Preventivo de Consumo
+                  Alerta Preventivo & Ritmo de Consumo
                 </div>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
                   Nunca mais descubra que estourou o limite no último dia do mês.
                 </h3>
                 <p className="text-sm sm:text-base font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed">
-                  Saber que gastou demais depois que a fatura fechou não serve para nada. Defina sua margem de segurança (ex: 80%) e receba avisos preventivos para agir com antecedência.
+                  Saber que gastou demais depois que a fatura fechou não ajuda. O Economia Real monitora automaticamente o seu ritmo diário (Burn Rate) e avisa antes de você ultrapassar seus tetos.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
                   <li className="flex items-center gap-2.5">
                     <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
-                    Radar visual com alertas preventivos antes de extrapolar o teto
+                    Alertas automáticos de atenção e limite estourado em cada categoria
                   </li>
                   <li className="flex items-center gap-2.5">
                     <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
-                    Cálculo diário em tempo real de quanto ainda pode ser gasto com segurança
+                    Projeção de fim de mês baseada no seu gasto diário médio e no dia atual
                   </li>
                   <li className="flex items-center gap-2.5">
                     <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
@@ -670,6 +682,65 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </ul>
               </div>
 
+            </div>
+          </div>
+
+          {/* Card 5: Detetive de Economia, Simulador "E se...?", Cofres & Mês em Revista */}
+          <div className="card-duo p-6 sm:p-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold">
+                  <TrendingUp className="h-4 w-4" />
+                  Auditoria, Simuladores & Patrimônio
+                </div>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+                  Descubra onde o dinheiro vaza e veja sua sobra multiplicar.
+                </h3>
+                <p className="text-sm sm:text-base font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed">
+                  Além de organizar o mês, o app encontra gastos invisíveis, projeta sua liberdade financeira em juros compostos e acompanha seus objetivos de patrimônio.
+                </p>
+                <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
+                  <li className="flex items-center gap-2.5">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                    <strong className="text-[#102D25] dark:text-[#E8E4D9]">Detetive de Economia:</strong> Identifica excesso de delivery, assinaturas e micro-gastos e simula quanto sobra no seu bolso ao cortar
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                    <strong className="text-[#102D25] dark:text-[#E8E4D9]">Simulador "E se...?" & Cofres de Metas:</strong> Projete 1 a 30 anos em juros compostos e acompanhe sua Reserva de Emergência
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                    <strong className="text-[#102D25] dark:text-[#E8E4D9]">Seu Mês em Revista:</strong> Retrospectiva mensal com nota financeira, arquétipo, pódio de categorias e Modo Privacidade
+                  </li>
+                </ul>
+              </div>
+
+              <div className="lg:col-span-5 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-3">
+                <div className="p-3 rounded-xl bg-[#0A1D17] border border-[#D4A94F]/40 flex items-center justify-between text-xs">
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase text-[#D4A94F]">Detetive • Sobra Real</p>
+                    <p className="font-bold text-[#E8E4D9] mt-0.5">Corte de 30% em Delivery</p>
+                  </div>
+                  <span className="text-sm font-black text-[#78C6A3] font-numeric">+R$ 3.600/ano</span>
+                </div>
+                <div className="p-3 rounded-xl bg-[#0A1D17] border border-[#214E3E] space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-bold text-[#E8E4D9]">
+                      <PiggyBank className="h-3.5 w-3.5 text-[#D4A94F]" /> Reserva de Emergência
+                    </span>
+                    <span className="font-extrabold text-[#D4A94F] font-numeric">68%</span>
+                  </div>
+                  <div className="h-2 w-full bg-[#102D25] rounded-full overflow-hidden">
+                    <div className="h-full w-[68%] bg-gradient-to-r from-[#1C4939] to-[#D4A94F] rounded-full" />
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#16382E] border border-[#285E4B] flex items-center justify-between text-[11px] font-bold">
+                  <span className="flex items-center gap-1.5 text-[#D4A94F]">
+                    <Trophy className="h-3.5 w-3.5" /> Seu Mês em Revista
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#D4A94F] text-[#102D25] font-extrabold">Nota A+</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -725,7 +796,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* Linha 2 */}
                 <tr className="hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/40 transition-colors">
-                  <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Importação de Faturas e Extratos (OFX/CSV)</td>
+                  <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Importação de Faturas e Extratos (OFX, CSV, Excel e PDF)</td>
                   <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#D4A94F] font-extrabold col-highlight-real">
                     <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Sim, automático</span>
                   </td>
@@ -737,7 +808,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <tr className="hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/40 transition-colors">
                   <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Prevenção contra Dupla Contagem de Cartão</td>
                   <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#D4A94F] font-extrabold col-highlight-real">
-                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Sim (Passivo Real)</span>
+                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Sim, sem duplicar fatura</span>
                   </td>
                   <td className="p-4 sm:p-5 text-center text-[#526B61] dark:text-[#9AB3A8]">Fórmulas complexas</td>
                   <td className="p-4 sm:p-5 text-center text-[#B93838]">
@@ -759,9 +830,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* Linha 5 */}
                 <tr className="hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/40 transition-colors">
-                  <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Alerta Preventivo de Limite (Antes de Estourar)</td>
+                  <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Alerta Preventivo & Ritmo de Gastos (Burn Rate)</td>
                   <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#D4A94F] font-extrabold col-highlight-real">
-                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Sim, personalizável</span>
+                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Sim, automático</span>
                   </td>
                   <td className="p-4 sm:p-5 text-center text-[#B93838]">
                     <XCircle className="h-5 w-5 text-[#B93838] mx-auto" />
@@ -771,9 +842,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* Linha 6 */}
                 <tr className="hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/40 transition-colors">
+                  <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Detetive de Vazamentos, Simulador "E se...?" & Cofres</td>
+                  <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#D4A94F] font-extrabold col-highlight-real">
+                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Tudo incluso</span>
+                  </td>
+                  <td className="p-4 sm:p-5 text-center text-[#B93838]">
+                    <XCircle className="h-5 w-5 text-[#B93838] mx-auto" />
+                  </td>
+                  <td className="p-4 sm:p-5 text-center text-[#B93838]">
+                    <XCircle className="h-5 w-5 text-[#B93838] mx-auto" />
+                  </td>
+                </tr>
+
+                {/* Linha 7 */}
+                <tr className="hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/40 transition-colors">
                   <td className="p-4 sm:p-5 text-[#102D25] dark:text-[#E8E4D9] font-bold">Precisão Monetária ao Centavo</td>
                   <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#D4A94F] font-extrabold col-highlight-real">
-                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> 100% Determinística</span>
+                    <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-5 w-5 stroke-[2.5]" /> Exata ao centavo</span>
                   </td>
                   <td className="p-4 sm:p-5 text-center text-[#1C4939] dark:text-[#78C6A3] font-bold">Sim</td>
                   <td className="p-4 sm:p-5 text-center text-[#B93838] font-bold">Arredonda errado</td>
@@ -948,7 +1033,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             },
             {
               question: 'Eu preciso conectar a senha da minha conta bancária?',
-              answer: 'Não! De forma alguma. Sua segurança é nossa prioridade máxima. Você nunca insere senhas de banco no Economia Real. O lançamento é feito via comando de voz em tempo real ou você mesmo exporta o extrato/fatura (OFX ou CSV) do seu aplicativo de preferência e arrasta para cá.'
+              answer: 'Não! De forma alguma. Sua segurança é nossa prioridade máxima. Você nunca insere senhas de banco no Economia Real. O lançamento é feito via comando de voz em tempo real ou você mesmo exporta o extrato/fatura (OFX, CSV, Excel ou PDF) do seu aplicativo de preferência e arrasta para cá.'
             },
             {
               question: 'Como funciona o lançamento por voz com I.A?',
@@ -956,19 +1041,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             },
             {
               question: 'O aplicativo é realmente gratuito?',
-              answer: 'Sim! Você tem acesso completo a todas as ferramentas essenciais: lançamento por voz, importação de extratos com IA, cálculo proporcional de metas com travas individuais, gráficos de fluxo de caixa e alertas de limite.'
+              answer: 'Sim! Você tem acesso completo a todas as ferramentas: lançamento por voz, importação de extratos e faturas (OFX, CSV, Excel e PDF) com IA, metas com travas individuais, Detetive de Economia, Simulador de "E se...?", Cofres de Metas, Seu Mês em Revista e exportação em planilha.'
             },
             {
               question: 'O que é a prevenção de dupla contagem de faturas?',
-              answer: 'Muitos aplicativos somam as compras parceladas no mês em que foram feitas e, quando você paga a fatura do cartão, somam aquele valor novamente como despesa. No Economia Real, o pagamento da fatura é tratado como quitação de passivo. Assim, seus relatórios mostram a realidade exata do seu bolso, sem distorção.'
+              answer: 'Muitos aplicativos somam as compras parceladas no mês em que foram feitas e, quando você paga a fatura do cartão, somam aquele valor novamente como despesa. No Economia Real, o pagamento da fatura é tratado como quitação de passivo e você ainda pode alternar entre ver os gastos pelo vencimento da fatura ou pela data da compra.'
             },
             {
               question: 'Como funcionam os alertas preventivos de metas?',
-              answer: 'Você estipula uma margem de segurança (por exemplo, 80%). Quando os seus gastos em Alimentação, Lazer ou qualquer outra categoria atingem esse patamar, a plataforma acende alertas visuais inteligentes avisando quantos reais restam até o final do período, para que você não seja pego de surpresa.'
+              answer: 'Ao definir seu teto mensal ou metas por categoria, a plataforma monitora automaticamente o seu ritmo de consumo diário (Burn Rate) e acende alertas visuais de atenção antes de você estourar o limite, mostrando exatamente quantos reais ainda restam no período.'
             }
           ].map((faq, idx) => (
             <div key={idx} className="card-duo overflow-hidden border-l-4 border-l-[#1C4939] dark:border-l-[#D4A94F]">
               <button
+                type="button"
+                aria-expanded={openFaq === idx}
                 onClick={() => toggleFaq(idx)}
                 className="w-full p-5 text-left font-extrabold text-[#102D25] dark:text-[#E8E4D9] flex items-center justify-between gap-4 hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/50 transition-colors"
               >
@@ -1065,7 +1152,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div>
               <p className="text-xs font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Zero Senha Bancária</p>
-              <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Importação por arquivo OFX ou comando de voz.</p>
+              <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Importação por OFX, CSV, Excel, PDF ou comando de voz.</p>
             </div>
           </div>
 
@@ -1074,8 +1161,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <Sparkles className="h-5 w-5 stroke-[2.3]" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Precisão Decimal Rigorosa</p>
-              <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Cálculos no backend sem alucinação da I.A.</p>
+              <p className="text-xs font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Precisão ao Centavo</p>
+              <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Cálculos exatos ao centavo, sem erros de arredondamento.</p>
             </div>
           </div>
         </div>
@@ -1097,10 +1184,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </span>
             </div>
             <p className="text-[#526B61] dark:text-[#9AB3A8] leading-relaxed text-xs">
-              Plataforma de inteligência financeira pessoal projetada para eliminar o atrito de planilhas. Lance movimentações por voz, previna a duplicidade de faturas e economize com clareza.
+              Plataforma de inteligência financeira pessoal projetada para eliminar o atrito de planilhas. Lance movimentações por voz, importe faturas sem duplicidade e economize com clareza.
             </p>
-            <p className="text-[11px] text-[#526B61] dark:text-[#9AB3A8] font-bold">
-              © 2026 Economia Real. Todos os direitos reservados.
+            <p className="text-[11px] text-[#526B61] dark:text-[#9AB3A8] font-bold flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>© 2026 Economia Real. Todos os direitos reservados.</span>
+              <span>•</span>
+              <span>
+                Dev:{' '}
+                <a
+                  href="https://www.linkedin.com/in/moreirapedroh/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#1C4939] dark:text-[#D4A94F] hover:underline font-extrabold transition-colors"
+                >
+                  Pedro Moreira
+                </a>
+              </span>
             </p>
           </div>
 
@@ -1111,10 +1210,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h4>
             <ul className="space-y-1.5 text-[#526B61] dark:text-[#9AB3A8]">
               <li>• Lançamento de Gastos por Voz</li>
-              <li>• Importador de Faturas (OFX/CSV)</li>
-              <li>• Prevenção de Dupla Contagem</li>
-              <li>• Alertas Preventivos de Metas</li>
-              <li>• Orçamentos com Inteligência Artificial</li>
+              <li>• Importador (OFX, CSV, Excel e PDF)</li>
+              <li>• Detetive de Economia & Sobra Real</li>
+              <li>• Simulador "E se...?" & Cofres de Metas</li>
+              <li>• Seu Mês em Revista & Orçamentos IA</li>
             </ul>
           </div>
 
@@ -1146,11 +1245,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="text-[#355248] dark:text-[#B8C7C0] hover:text-[#1C4939] dark:hover:text-[#D4A94F] hover:underline flex items-center gap-1.5 transition-colors"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#D4A94F]" />
-                Segurança Bancária & I.A Determinística
+                Segurança & Precisão dos Dados
               </button>
               <div className="pt-2 text-[11px] text-[#526B61] dark:text-[#9AB3A8] flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5 text-[#1C4939] dark:text-[#D4A94F]" />
-                <span>Contato: <strong className="text-[#102D25] dark:text-[#E8E4D9]">contato@economia-real.ia.br</strong></span>
+                <span>
+                  Contato:{' '}
+                  <a
+                    href="mailto:contato@economia-real.ia.br"
+                    className="font-extrabold text-[#102D25] dark:text-[#E8E4D9] hover:text-[#1C4939] dark:hover:text-[#D4A94F] hover:underline transition-colors"
+                  >
+                    contato@economia-real.ia.br
+                  </a>
+                </span>
               </div>
             </div>
           </div>

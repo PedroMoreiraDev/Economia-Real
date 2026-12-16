@@ -1670,74 +1670,76 @@ const MainDashboard: React.FC = () => {
       )}
       </main>
 
-      {/* Footer Limpo e Amigável */}
-      <footer className="border-t-2 border-slate-200 bg-white py-6 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs font-bold text-slate-400">
-          <p className="flex items-center gap-1.5 text-slate-500">
-            <span className="text-slate-800 font-black">💼 Economia Real</span> • <span>© 2026 Economia Real. Todos os direitos reservados.</span>
-          </p>
-
-          <div className="flex items-center gap-3 text-slate-500">
-            <button
-              type="button"
-              onClick={() => {
-                setLegalModalTab('privacy');
-                setLegalModalOpen(true);
-              }}
-              className="hover:text-[#1C4939] transition-colors"
-            >
-              Privacidade (LGPD)
-            </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => {
-                setLegalModalTab('terms');
-                setLegalModalOpen(true);
-              }}
-              className="hover:text-[#1C4939] transition-colors"
-            >
-              Termos de Uso
-            </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => {
-                setLegalModalTab('security');
-                setLegalModalOpen(true);
-              }}
-              className="hover:text-[#1C4939] transition-colors"
-            >
-              Segurança
-            </button>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <p className="flex items-center gap-1 text-slate-500">
-              <span>Dev:</span>
-              <a
-                href="https://www.linkedin.com/in/moreirapedroh/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#1C4939] hover:text-[#0A7DEF] hover:underline font-black transition-colors"
-              >
-                Pedro Moreira
-              </a>
+      {/* Footer Compacto para Área Logada (na área deslogada a LandingPage já exibe o rodapé completo) */}
+      {isAuthenticated && user && (
+        <footer className="border-t-2 border-slate-200 dark:border-[#214E3E] bg-white dark:bg-[#0D241D] py-6 mt-auto transition-colors">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs font-bold text-slate-400 dark:text-[#9AB3A8]">
+            <p className="flex items-center gap-1.5 text-slate-500 dark:text-[#B8C7C0]">
+              <span className="text-slate-800 dark:text-[#E8E4D9] font-black">💼 Economia Real</span> • <span>© 2026 Economia Real. Todos os direitos reservados.</span>
             </p>
-            {isAdminUser && (
+
+            <div className="flex items-center gap-3 text-slate-500 dark:text-[#B8C7C0]">
               <button
                 type="button"
-                onClick={() => setTelemetryModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition-colors py-1 px-2.5 rounded-lg font-bold shadow-xs"
-                title="Painel Interno de Métricas e Telemetria (Acesso restrito: pedrodev2020@gmail.com • Atalho: Ctrl+Shift+T)"
+                onClick={() => {
+                  setLegalModalTab('privacy');
+                  setLegalModalOpen(true);
+                }}
+                className="hover:text-[#1C4939] dark:hover:text-[#D4A94F] transition-colors"
               >
-                <Activity className="h-3.5 w-3.5 text-amber-600" />
-                <span className="hidden sm:inline">Telemetria (Admin)</span>
+                Privacidade (LGPD)
               </button>
-            )}
+              <span>•</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLegalModalTab('terms');
+                  setLegalModalOpen(true);
+                }}
+                className="hover:text-[#1C4939] dark:hover:text-[#D4A94F] transition-colors"
+              >
+                Termos de Uso
+              </button>
+              <span>•</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLegalModalTab('security');
+                  setLegalModalOpen(true);
+                }}
+                className="hover:text-[#1C4939] dark:hover:text-[#D4A94F] transition-colors"
+              >
+                Segurança
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <p className="flex items-center gap-1 text-slate-500 dark:text-[#B8C7C0]">
+                <span>Dev:</span>
+                <a
+                  href="https://www.linkedin.com/in/moreirapedroh/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#1C4939] dark:text-[#D4A94F] hover:text-[#0A7DEF] dark:hover:text-[#E8E4D9] hover:underline font-black transition-colors"
+                >
+                  Pedro Moreira
+                </a>
+              </p>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() => setTelemetryModalOpen(true)}
+                  className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors py-1 px-2.5 rounded-lg font-bold shadow-xs"
+                  title="Painel Interno de Métricas e Telemetria (Acesso restrito: pedrodev2020@gmail.com • Atalho: Ctrl+Shift+T)"
+                >
+                  <Activity className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  <span className="hidden sm:inline">Telemetria (Admin)</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
 
       {/* Modais */}
       <AuthModal
