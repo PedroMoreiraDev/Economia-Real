@@ -28,9 +28,7 @@ jobs:
 
       - name: Executar Testes Automatizados do Backend
         working-directory: ./backend
-        run: |
-          chmod +x mvnw
-          ./mvnw clean test -B
+        run: mvn clean test -B
 
       - name: Publicar Relatórios Surefire em Caso de Falha
         if: failure()

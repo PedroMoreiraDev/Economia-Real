@@ -1,145 +1,181 @@
-# Plataforma de Gestão Financeira Pessoal com Inteligência Artificial
+# Economia Real — Plataforma de Gestão Financeira Pessoal com Inteligência Artificial
 
-Plataforma moderna, intuitiva e segura para controle orçamentário, gestão de receitas/despesas, compras parceladas, faturas de cartão de crédito, importação e conciliação bancária (CSV/OFX), despesas recorrentes, metas de economia com progresso visual, dashboard analítico e recomendações com suporte de Inteligência Artificial.
+**Produção:** [https://economia-real.ia.br](https://economia-real.ia.br)
+
+Plataforma moderna, intuitiva e segura para gestão financeira pessoal: controle de receitas e despesas, importação e conciliação bancária (**OFX, CSV, Excel e PDF**), visão por **Vencimento da Fatura** ou **Data do Gasto**, projeção automática de parcelas futuras, lançamento por voz/texto com IA, despesas fixas recorrentes, **Detetive de Economia**, **Simulador "E se...?"**, **Cofres & Metas de Patrimônio** e retrospectiva mensal (**Seu Mês em Revista**).
 
 ---
 
 ## 1. Visão Geral do Produto
 
-O objetivo da plataforma é capacitar o usuário a obter clareza total sobre sua saúde financeira através de:
-- **Gestão Determinística e Rigorosa:** Todos os cálculos de saldos, parcelas, juros, orçamentos e consolidações financeiras são executados exclusivamente por código determinístico backend (`BigDecimal` escala 2 e arredondamento `HALF_EVEN`), garantindo precisão matemática absoluta e prevenção contra dupla contagem.
-- **Inteligência Artificial Auxiliar e Segura:** Recursos de transcrição por áudio (microfone do navegador via Web Audio API) e extração em linguagem natural com fallback offline determinístico, com confirmação humana obrigatória e sanitização de dados sensíveis (LGPD).
-- **Interface SaaS Moderna:** Dashboard financeiro em tempo real, gráficos de barras reativos SVG, monitoramento de *Burn Rate*, cartões de metas com barras gradientes, e tabela de transações com exportação CSV compatível nativamente com Microsoft Excel (UTF-8 BOM).
-- **Pronto para Produção:** Containerização multi-stage (Nginx Alpine e Eclipse Temurin 21 JRE com usuário não-root), orquestração via Docker Compose e pipeline de CI/CD automatizado via GitHub Actions.
+O objetivo do **Economia Real** é entregar clareza total sobre a saúde financeira pessoal com o menor atrito possível:
+
+- **Precisão Contábil Determinística:** Todos os cálculos de saldos, parcelas, juros, orçamentos e consolidações são processados exclusivamente no backend com `BigDecimal` (escala 2 e arredondamento `RoundingMode.HALF_EVEN`), garantindo exatidão ao centavo e prevenção contra dupla contagem de faturas.
+- **Inteligência Artificial Auxiliar e Segura:** Lançamento por voz ou texto natural (Google Gemini com fallback determinístico offline), classificação inteligente de estabelecimentos com aprendizado do histórico do usuário e sugestão proporcional de orçamentos com travas individuais.
+- **Privacidade Blindada & LGPD:** Criptografia em nível de campo no banco de dados (AES-256-GCM com IV aleatório em descrições e anotações sensíveis), isolamento estrito por usuário (Anti-IDOR), zero solicitação de senhas bancárias e Direito ao Esquecimento (`DELETE /api/v1/auth/me`).
+- **Pronto para Produção:** Deploy contínuo em nuvem (**Vercel** + **Render** + **Supabase PostgreSQL**), suporte completo a **Docker Compose** multi-stage e pipeline de **CI/CD** no GitHub Actions.
 
 ---
 
 ## 2. Stack Tecnológica
 
 ### Backend
-- **Linguagem & Plataforma:** Java 21 LTS (Oracle JDK 21.0.8).
+- **Linguagem & Plataforma:** Java 21 LTS.
 - **Framework Principal:** Spring Boot 3.3.5.
 - **Arquitetura:** Monólito Modular com Clean Architecture e DDD pragmático.
-- **Gerenciador de Dependências:** Apache Maven 3.9 com wrapper executável `mvnw.cmd`.
-- **Persistência & Banco:** PostgreSQL 16+ com migrações versionadas via Flyway (`V1__init_schema.sql`, `V2__add_refresh_tokens.sql`) e suporte a H2 em memória no perfil de desenvolvimento local.
-- **Segurança:** Spring Security stateless com JWT (HMAC-SHA256), hashing BCrypt (custo 12), cabeçalhos de proteção (FrameOptions DENY, XSS, MIME nosniff) e conformidade LGPD (Direito ao Esquecimento).
-- **Documentação de API:** OpenAPI 3.0 / SpringDoc Swagger UI (`/swagger-ui.html`).
-- **Observabilidade:** Spring Boot Actuator (`/actuator/health`) e MDC com `X-Correlation-ID`.
-- **Qualidade & Testes:** 85 testes automatizados (JUnit 5, Mockito, AssertJ, MockMvc).
+- **Build & Dependências:** Apache Maven 3.9 (`mvn` em Linux/CI e `mvnw.cmd` no Windows local).
+- **Persistência & Migrações:** PostgreSQL 16+ (Supabase em produção) com migrações versionadas via Flyway (`V1` a `V12`) e banco H2 em memória no perfil `dev`.
+- **Segurança:** Spring Security stateless com JWT + Refresh Token, CAPTCHA visual assinado (`HMAC-SHA256`), Rate Limiting, hashing BCrypt, criptografia em repouso em nível de campo (`AES-256-GCM`), cabeçalhos de proteção HTTP e conformidade LGPD.
+- **Documentação & Observabilidade:** OpenAPI 3.0 / Swagger UI (`/swagger-ui.html`), Spring Boot Actuator (`/actuator/health`) e rastreabilidade via `X-Correlation-ID` no MDC.
+- **Qualidade & Testes:** **231 testes automatizados** (JUnit 5, Mockito, AssertJ e MockMvc).
 
 ### Frontend
-- **Biblioteca Base:** React 18+ com TypeScript em modo estrito (`strict: true`).
-- **Build & Dev Server:** Vite 5.
-- **Estilização:** Tailwind CSS com tema moderno Dark Slate e detalhes esmeralda/brand.
-- **Ícones:** Lucide React.
-- **Áudio & Voz:** Web Audio API com gravação nativa no navegador.
-- **Servidor de Produção:** Nginx 1.25 Alpine com proxy reverso e compressão Gzip.
+- **Biblioteca Base:** React 18 com TypeScript em modo estrito (`strict: true`).
+- **Build, Estado & Roteamento:** Vite 5, TanStack Query v5 e React Router v7.
+- **Design & Estilização:** Tailwind CSS com paleta Fintech própria (Off-white `#E8E4D9`, Verde Escuro `#102D25`/`#1C4939` e Dourado `#D4A94F`), suporte a **Modo Claro/Escuro** e **Modo Privacidade** (ocultação de valores).
+- **Ícones & Áudio:** Lucide React e Web Audio API (gravação de voz nativa no navegador).
+- **Testes:** Vitest + Testing Library (**7 testes unitários** de formatação/moeda).
+- **Hospedagem & Servidor:** Vercel (`frontend/vercel.json`) em nuvem e Nginx 1.25 Alpine (`frontend/Dockerfile`) para deploy self-hosted.
 
 ### Infraestrutura & DevOps
-- **Produção:** `docker-compose.prod.yml` orquestrando PostgreSQL 16 + Backend Spring Boot + Frontend Nginx.
+- **Cloud (Produção):** Frontend na Vercel, Backend Docker no Render (`render.yaml`) e Banco PostgreSQL gerenciado no Supabase.
+- **Self-Hosted / Local:** `docker-compose.prod.yml` (PostgreSQL 16 + Backend Spring Boot + Frontend Nginx).
 - **CI/CD:** Pipeline automatizado no GitHub Actions (`.github/workflows/ci.yml`).
 
 ---
 
 ## 3. Como Executar o Projeto
 
-### 3.1. Modo Produção com Docker (Recomendado para Deploy)
+### 3.1. Variáveis de Ambiente
 
-Para subir a stack inteira (PostgreSQL 16 + Backend + Frontend Nginx) com um único comando:
+Copie o arquivo de exemplo e preencha suas chaves locais quando necessário:
+
+```bash
+cp .env.example .env
+```
+
+### 3.2. Modo Produção com Docker
+
+Para subir a stack completa (PostgreSQL 16 + Backend + Frontend Nginx):
 
 **No Windows:**
-Dê dois cliques no script [iniciar-producao.bat](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/iniciar-producao.bat) ou execute no terminal:
+Execute [iniciar-producao.bat](iniciar-producao.bat) ou via terminal:
 ```powershell
 .\iniciar-producao.bat
 ```
 
-**No Linux / macOS ou via Docker Compose diretamente:**
+**No Linux / macOS ou via Docker Compose:**
 ```bash
 docker compose -f docker-compose.prod.yml up --build -d
 ```
 
 - **Frontend SPA (Nginx):** `http://localhost`
-- **Backend REST API:** `http://localhost:8080/api/v1/health`
+- **Backend REST API:** `http://localhost:8080/actuator/health`
 - **Documentação Swagger:** `http://localhost:8080/swagger-ui.html`
 - **Banco PostgreSQL:** `localhost:5432`
 
 ---
 
-### 3.2. Modo Desenvolvimento Local (Sem Necessidade de Docker)
+### 3.3. Modo Desenvolvimento Local (Sem Docker)
 
-O projeto possui o perfil `dev` com banco de dados relacional H2 em memória compatível com PostgreSQL, permitindo rodar e testar imediatamente sem qualquer dependência externa:
+O perfil `dev` utiliza H2 em memória em modo compatível com PostgreSQL, permitindo desenvolvimento imediato sem banco externo:
 
-**1. Iniciar o Backend:**
-Dê dois cliques no arquivo [iniciar-backend.bat](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/iniciar-backend.bat) ou execute:
-```powershell
+**1. Backend:**
+Execute [iniciar-backend.bat](iniciar-backend.bat) ou:
+```bash
 cd backend
-cmd.exe /c "mvnw.cmd test"
-& 'C:\Program Files\Java\jdk-21\bin\java.exe' "-Dspring.profiles.active=dev" -jar target\finance-backend-0.1.0-SNAPSHOT.jar
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-**2. Iniciar o Frontend:**
-Dê dois cliques no arquivo [iniciar-frontend.bat](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/iniciar-frontend.bat) ou execute:
-```powershell
+**2. Frontend:**
+Execute [iniciar-frontend.bat](iniciar-frontend.bat) ou:
+```bash
 cd frontend
+npm install
 npm run dev
 ```
 
-- A aplicação estará acessível em: `http://localhost:5173` ou `http://localhost:3000`
+- A aplicação ficará disponível em `http://localhost:5173`.
+
+---
+
+### 3.4. Execução de Testes e Validação
+
+**Backend (231 testes):**
+```bash
+cd backend
+mvn clean test -B
+# No Windows com atalho local:
+.\mvnw.cmd test
+```
+
+**Frontend (TypeScript + Build + Vitest):**
+```bash
+cd frontend
+npm run build
+npm test
+```
 
 ---
 
 ## 4. Funcionalidades Entregues
 
-1. **Gestão de Identidade e Autenticação:**
-   - Cadastro, login, tokens JWT stateless e exclusão de conta em conformidade com a LGPD (`DELETE /api/v1/auth/me`).
-2. **Contas, Categorias e Transações:**
-   - Contas correntes, investimentos, poupança e dinheiro em espécie com isolamento por usuário (Anti-IDOR).
-   - Transações com competência vs. caixa e consolidação determinística com `BigDecimal`.
-3. **Cartões de Crédito e Parcelamento:**
-   - Divisão de parcelas determinística com alocação de resíduo de centavo na 1ª parcela.
-   - Liquidação de faturas com débito bancário sem dupla contagem contábil (`INVOICE_PAYMENT`).
-4. **Importação e Conciliação Bancária:**
-   - Parsers flexíveis para arquivos CSV e OFX com deduplicação por FITID e assinatura temporal.
-5. **Inteligência Artificial (Texto e Voz):**
-   - Transcrição de áudio via microfone e extração semântica com Google Gemini e fallback offline via regras.
-6. **Dashboard Analítico e Orçamentos:**
-   - Velocidade de queima diária (*Burn Rate*), projeção linear, gráficos de barras SVG dos últimos 6 meses e metas por categoria.
-7. **Despesas Fixas e Recorrentes:**
-   - Controle de assinaturas mensais, semanais e anuais com detecção de vencimento em 7 dias e lançamento com 1 clique.
-8. **Metas de Economia e Exportação de Dados:**
-   - Metas de poupança com barra gradiente de progresso e aportes/resgates integrados a contas bancárias.
-   - Exportação contábil para CSV em UTF-8 com Byte Order Mark (`\uFEFF`) para compatibilidade perfeita com Microsoft Excel.
-9. **Observabilidade e CI/CD:**
-   - Correlation ID propagado no MDC, Actuator exposto, Docker multi-stage e pipeline GitHub Actions.
+1. **Identidade, Segurança e Privacidade (LGPD):**
+   - Cadastro com verificação de e-mail, login com CAPTCHA assinado, recuperação de senha, JWT + Refresh Token e exclusão definitiva de conta (`DELETE /api/v1/auth/me`).
+   - Criptografia em nível de campo no banco de dados e isolamento total por usuário.
+2. **Importação e Conciliação Bancária Multi-Formato:**
+   - Suporte a **OFX, CSV, Excel (`.xlsx`/`.xls`) e PDF** com deduplicação por FITID/assinatura, detecção automática da data de vencimento da fatura, reconciliação de estornos e **projeção automática de parcelas futuras (`X/Y`)**.
+   - Alternância global entre **Vencimento da Fatura (padrão)** e **Data do Gasto** na barra de período.
+3. **Extrato de Movimentações Inteligente:**
+   - Edição inline de **categoria, data e valor** direto na tabela, busca textual, filtros por tipo/categoria/`⚠️ sem categoria`, criação rápida de categorias personalizadas e **ações em massa** (recategorizar ou excluir em lote).
+4. **Inteligência Artificial (Voz, Texto e Classificação):**
+   - Lançamento rápido por voz ou texto natural (Google Gemini com fallback determinístico) e classificador de estabelecimentos com aprendizado contínuo do histórico do usuário.
+5. **Planejamento, Teto Global e Orçamentos com IA:**
+   - Teto mensal sincronizado com meta de economia e projeção de juros compostos (10,5% a.a.) + renda passiva estimada.
+   - Distribuição proporcional de tetos por categoria com **travas individuais** e alertas preventivos automáticos.
+6. **Painel Analítico Avançado (`Gráficos & Orçamento`):**
+   - **Ritmo de Gastos (Burn Rate)** com projeção de fim de mês e marcador do dia atual.
+   - **Evolução Financeira Mensal**, **Gráfico Donut interativo com drilldown** e **Regra 50 / 30 / 20**.
+   - **Detetive de Economia & Simulador de Sobra Real** (identifica vazamentos de delivery, assinaturas e micro-gastos e simula cortes reais).
+   - **Simulador de "E se...?"** (cenários de 1 a 30 anos em juros compostos) e retrospectiva **`Seu Mês em Revista`** (Monthly Wrapped).
+7. **Despesas Fixas & Recorrentes:**
+   - Controle de contas fixas pagas/pendentes com **replicação automática por vários meses futuros**.
+8. **Cofres & Metas de Economia:**
+   - Metas de patrimônio (ex.: Reserva de Emergência) com aportes, resgates, prazo e criação direta a partir das simulações.
+9. **Produtividade, UX e Exportação:**
+   - Exportação contábil em CSV (`UTF-8 BOM`) pronta para Excel, **Guia Interativo do App (10 passos)**, Modo Privacidade e Modo Escuro/Claro.
 
 ---
 
 ## 5. Estrutura do Repositório
 
 ```text
-├── .agents/                               # Configurações do agente Antigravity (skills e regras)
-│   ├── rules/                             # Regras operacionais permanentes (always_on)
-│   └── skills/                            # 13 skills especializadas do projeto
+├── .agents/                               # Regras, memória e skills especializadas de engenharia
 ├── .github/workflows/                     # Pipeline de CI/CD automatizado no GitHub Actions
-│   └── ci.yml                             # Build, testes e validação Docker
+│   └── ci.yml                             # Testes backend, build frontend e validação Docker Compose
 ├── backend/                               # Aplicação Spring Boot (Java 21 LTS)
-│   ├── Dockerfile                         # Build multi-stage para produção (Eclipse Temurin JRE)
-│   ├── src/main/java/                     # Código de aplicação, domínio e infraestrutura
-│   ├── src/main/resources/db/migration/   # Migrações Flyway (PostgreSQL)
-│   └── src/test/java/                     # 85 testes automatizados (JUnit 5 + MockMvc)
-├── frontend/                              # Aplicação Single Page Application (React + Vite)
-│   ├── Dockerfile                         # Build multi-stage para produção (Nginx Alpine)
-│   ├── nginx.conf                         # Configuração SPA e proxy reverso para a API
-│   └── src/                               # Componentes, hooks e contexto de autenticação
+│   ├── Dockerfile                         # Build multi-stage (Maven -> Eclipse Temurin 21 JRE)
+│   ├── pom.xml                            # Dependências e configuração Maven
+│   ├── src/main/java/                     # Camadas de aplicação, domínio, infraestrutura e apresentação
+│   ├── src/main/resources/db/migration/   # Migrações Flyway versionadas (V1 a V12)
+│   └── src/test/java/                     # 231 testes automatizados (JUnit 5 + Mockito + MockMvc)
+├── frontend/                              # SPA React 18 + TypeScript + Vite + Tailwind CSS
+│   ├── Dockerfile                         # Build multi-stage (Node -> Nginx Alpine)
+│   ├── index.html                         # SEO, Open Graph, JSON-LD e entrada da SPA
+│   ├── nginx.conf                         # Configuração SPA e proxy reverso
+│   ├── vercel.json                        # Rewrites e cabeçalhos de segurança na Vercel
+│   └── src/                               # Componentes, serviços de API, contextos, tipos e testes
 ├── docs/                                  # Documentação permanente de engenharia
-│   ├── architecture/                      # Arquitetura, ADRs (ADR-001 a ADR-010) e modelo de dados
-│   ├── development/                       # Roadmap de implementação e status atualizado
+│   ├── architecture/                      # Arquitetura, ADRs, convenções de API e modelo de dados
+│   ├── development/                       # Workflow, roadmap e status do projeto
 │   ├── product/                           # Requisitos funcionais e glossário de domínio
-│   └── security/                          # Privacidade (LGPD) e modelo de ameaças
+│   ├── quality/                           # Estratégia de testes
+│   └── security/                          # Segurança, privacidade e LGPD
 ├── docker-compose.prod.yml                # Orquestração completa para ambiente de produção
-├── docker-compose.yml                     # Infraestrutura de banco de dados para dev
-├── iniciar-producao.bat                   # Script de 1 clique para produção no Windows
-├── iniciar-backend.bat                    # Script para rodar o backend localmente
+├── docker-compose.yml                     # Infraestrutura de banco de dados para desenvolvimento
+├── render.yaml                            # Blueprint de deploy do backend no Render
+├── AGENTS.md                              # Diretrizes operacionais e invariantes do repositório
+├── DESIGN.md                              # Especificação do sistema de design
 └── README.md                              # Este documento
 ```
 
@@ -147,9 +183,14 @@ npm run dev
 
 ## 6. Documentação de Referência
 
-- [Instruções Globais de Agentes (AGENTS.md)](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/AGENTS.md)
-- [Status Atual do Projeto](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/docs/development/PROJECT_STATUS.md)
-- [Registro de Decisões Arquiteturais (ADRs)](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/docs/architecture/ARCHITECTURE_DECISION_RECORDS.md)
-- [Arquitetura de Software](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/docs/architecture/ARCHITECTURE.md)
-- [Requisitos de Produto](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/docs/product/PRODUCT_REQUIREMENTS.md)
-- [Segurança e Privacidade](file:///c:/Users/Pedro/OneDrive/Área%20de%20Trabalho/desenvolvimento/docs/security/SECURITY_AND_PRIVACY.md)
+- [Instruções Globais do Repositório (AGENTS.md)](AGENTS.md)
+- [Sistema de Design (DESIGN.md)](DESIGN.md)
+- [Status Atual do Projeto](docs/development/PROJECT_STATUS.md)
+- [Arquitetura de Software](docs/architecture/ARCHITECTURE.md)
+- [Registro de Decisões Arquiteturais (ADRs)](docs/architecture/ARCHITECTURE_DECISION_RECORDS.md)
+- [Modelo de Dados](docs/architecture/DATA_MODEL.md)
+- [Convenções de API REST](docs/architecture/API_CONVENTIONS.md)
+- [Requisitos de Produto](docs/product/PRODUCT_REQUIREMENTS.md)
+- [Glossário de Domínio](docs/product/DOMAIN_GLOSSARY.md)
+- [Estratégia de Testes](docs/quality/TEST_STRATEGY.md)
+- [Segurança e Privacidade (LGPD)](docs/security/SECURITY_AND_PRIVACY.md)
