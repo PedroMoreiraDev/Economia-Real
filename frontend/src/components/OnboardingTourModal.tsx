@@ -22,7 +22,10 @@ import {
   ArrowLeftRight,
   ChevronUp,
   ChevronDown,
-  Sliders
+  Sliders,
+  Receipt,
+  Trophy,
+  PiggyBank
 } from 'lucide-react';
 
 export type TourTabType = 'overview' | 'analytics' | 'recurring' | 'goals';
@@ -38,6 +41,7 @@ interface OnboardingTourModalProps {
   onOpenTransactionModal?: () => void;
   onOpenAiModal?: () => void;
   onOpenAiBudgetModal?: () => void;
+  onOpenMonthlyWrapped?: () => void;
 }
 
 export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
@@ -50,6 +54,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
   onOpenTransactionModal,
   onOpenAiModal,
   onOpenAiBudgetModal,
+  onOpenMonthlyWrapped,
 }) => {
   const { token } = useAuth();
   const [currentStep, setCurrentStep] = useState<number>(0);
@@ -82,22 +87,22 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
   const badgeStyle =
     'bg-[#102D25] dark:bg-[#16382E] text-[#D4A94F] border-[#D4A94F]/40';
 
-  // Definição dos 7 passos didáticos com paleta Fintech (#102D25, #1C4939, #E8E4D9, #D4A94F)
+  // Definição dos 10 passos didáticos com paleta Fintech (#102D25, #1C4939, #E8E4D9, #D4A94F)
   const steps = [
     {
       id: 1,
       badge: 'Passo 1 • Sem Digitação Manual',
       badgeColor: badgeStyle,
-      title: 'Importe sua Fatura de Cartão',
+      title: 'Importe Faturas e Extratos',
       targetName: 'Botão "Importar Extrato"',
       shortText:
-        'Baixe a fatura do seu banco em arquivo CSV ou OFX e suba aqui. O sistema lê cada compra e organiza suas despesas automaticamente sem você precisar digitar nada!',
-      tip: 'Funciona com Nubank, Inter, Itaú, C6, Bradesco e qualquer banco que exporte extrato.',
+        'Baixe a fatura ou extrato do seu banco em OFX, CSV, Excel (.xlsx/.xls) ou PDF e envie aqui. O sistema lê, categoriza, identifica o vencimento da fatura e projeta automaticamente suas parcelas futuras!',
+      tip: 'Funciona com Nubank, Inter, Itaú, C6, Bradesco e qualquer banco que exporte extrato ou fatura.',
       targetId: 'tour-import-btn',
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenImportModal
         ? {
-          label: 'Importar Fatura Agora',
+          label: 'Importar Extrato / Fatura',
           icon: UploadCloud,
           action: () => {
             onClose();
@@ -109,10 +114,10 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2.5 border border-[#285E4B]">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="flex items-center gap-1.5 text-[#D4A94F]">
-              <CreditCard className="w-3.5 h-3.5" /> Cartão de Crédito
+              <CreditCard className="w-3.5 h-3.5" /> Cartão & Conta
             </span>
             <span className="bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
-              OFX & CSV
+              OFX • CSV • XLS • PDF
             </span>
           </div>
           <div className="p-2.5 rounded-xl bg-[#16382E] border border-[#285E4B] flex items-center justify-between">
@@ -121,8 +126,8 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                 ✓
               </div>
               <div className="text-left">
-                <p className="text-[11px] font-extrabold text-[#E8E4D9]">fatura_nubank.csv</p>
-                <p className="text-[10px] text-[#9AB3A8] font-semibold">42 compras classificadas</p>
+                <p className="text-[11px] font-extrabold text-[#E8E4D9]">fatura_cartao.ofx</p>
+                <p className="text-[10px] text-[#9AB3A8] font-semibold">42 compras + parcelas futuras</p>
               </div>
             </div>
             <span className="text-[11px] font-extrabold text-[#D4A94F]">100% Importado</span>
@@ -137,13 +142,13 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       title: 'Adicione suas Receitas & Extras',
       targetName: 'Botão "Novo Lançamento"',
       shortText:
-        'Clique em "Novo Lançamento" para cadastrar seu salário mensal, rendimentos de freelas ou compras avulsas no dinheiro/PIX. Assim você vê exatamente se o mês está no azul!',
-      tip: 'Cadastre suas entradas primeiro para ter a base de quanto pode gastar no mês.',
+        'Cadastre seu salário mensal, rendimentos extras ou gastos avulsos no PIX/dinheiro. Você também pode marcar qualquer lançamento como recorrente por vários meses e acompanhar tudo em "Minhas Entradas".',
+      tip: 'Cadastre suas entradas primeiro para ver exatamente quanto pode gastar e poupar no mês.',
       targetId: 'tour-add-btn',
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenTransactionModal
         ? {
-          label: 'Novo Lançamento',
+          label: 'Registrar Receita Agora',
           icon: Plus,
           action: () => {
             onClose();
@@ -176,13 +181,46 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
     },
     {
       id: 3,
-      badge: 'Passo 3 • Organização com 1 Clique',
+      badge: 'Passo 3 • Visão da Fatura & Controles',
       badgeColor: badgeStyle,
-      title: 'Revise as Categorias da Fatura',
+      title: 'Alterne Vencimento ou Data do Gasto',
+      targetName: 'Barra "Período de Referência"',
+      shortText:
+        'Escolha se prefere enxergar suas compras pelo "Venc. da Fatura" (padrão) ou pela "Data do Gasto". Navegue entre meses passados e projeções futuras para conferir parcelas já agendadas.',
+      tip: 'No topo você também tem Modo Privacidade (oculta valores), Modo Escuro/Claro e Exportar Planilha (Excel/CSV).',
+      targetId: 'tour-month-selector',
+      requiredTab: 'overview' as TourTabType,
+      actionBtn: null,
+      preview: (
+        <div className="bg-[#EFECE3] dark:bg-[#0D241D] border border-[#D5CFC0] dark:border-[#285E4B] p-3.5 rounded-2xl space-y-2.5">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+            <span className="flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-[#D4A94F]" /> Critério de Visualização
+            </span>
+            <span className="text-[10px] font-bold text-[#1C4939] dark:text-[#78C6A3]">
+              Mês & Projeções
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#FAF8F4] dark:bg-[#16382E] border border-[#D5CFC0] dark:border-[#285E4B]">
+            <div className="flex-1 text-center py-1.5 rounded-lg bg-[#102D25] text-[#FAF8F4] text-[10px] font-extrabold">
+              Venc. da Fatura
+            </div>
+            <div className="flex-1 text-center py-1.5 rounded-lg text-[#355248] dark:text-[#9AB3A8] text-[10px] font-extrabold">
+              Data do Gasto
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 4,
+      badge: 'Passo 4 • Organização com 1 Clique',
+      badgeColor: badgeStyle,
+      title: 'Edite e Organize no Extrato',
       targetName: 'Extrato de Movimentações',
       shortText:
-        'No Extrato de Movimentações, encontre as compras com o alerta "⚠️ Sem Categoria". Basta clicar na tag para escolher a categoria diretamente na tabela com um toque!',
-      tip: 'Conforme você ajusta, nossa inteligência aprende seus hábitos para as próximas importações.',
+        'Clique direto na tabela para alterar categoria, data ou valor sem abrir modais. Use a busca, o filtro "⚠️ sem categoria", crie categorias próprias ou selecione vários itens para editar/excluir em massa!',
+      tip: 'Conforme você categoriza estabelecimentos, nossa inteligência aprende seu padrão para as próximas importações.',
       targetId: 'tour-statement-section',
       requiredTab: 'overview' as TourTabType,
       actionBtn: null,
@@ -190,7 +228,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         <div className="bg-[#EFECE3] dark:bg-[#0D241D] border border-[#D5CFC0] dark:border-[#285E4B] p-3.5 rounded-2xl space-y-2 text-center">
           <div className="flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
             <Tag className="w-3.5 h-3.5 text-[#D4A94F]" />
-            <span>Classificação Direta com 1 Clique</span>
+            <span>Edição Direta & Ações em Massa</span>
           </div>
           <div className="flex items-center justify-center gap-2">
             <div className="px-2.5 py-1 rounded-xl bg-[#FAF8F4] dark:bg-[#16382E] border border-[#D5CFC0] dark:border-[#285E4B] text-[#526B61] dark:text-[#9AB3A8] text-[11px] font-bold flex items-center gap-1 line-through">
@@ -202,20 +240,20 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
             </div>
           </div>
           <p className="text-[10px] font-semibold text-[#526B61] dark:text-[#9AB3A8]">
-            Clique na tag na tabela e mude na hora!
+            Edite categoria, data e valor na hora ou em lote!
           </p>
         </div>
       ),
     },
     {
-      id: 4,
-      badge: 'Passo 4 • Previsibilidade',
+      id: 5,
+      badge: 'Passo 5 • Previsibilidade',
       badgeColor: badgeStyle,
       title: 'Cadastre suas Despesas Fixas',
       targetName: 'Aba "Despesas Fixas"',
       shortText:
-        'Aluguel, condomínio, luz, internet, escola particular ou assinaturas: cadastre na aba "Despesas Fixas" para ter provisionamento antecipado de tudo o que você paga todo mês.',
-      tip: 'Você consegue acompanhar quais contas já foram pagas e quais estão pendentes no mês.',
+        'Aluguel, condomínio, luz, internet, escola ou assinaturas: cadastre na aba "Despesas Fixas" para controlar o que já foi pago ou está pendente e replique o lançamento por vários meses com 1 clique.',
+      tip: 'Ao lançar uma conta fixa, você pode replicar automaticamente para os próximos meses do ano.',
       targetId: 'tour-recurring-tab-content',
       requiredTab: 'recurring' as TourTabType,
       actionBtn: null,
@@ -226,7 +264,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
               <CalendarDays className="w-3.5 h-3.5 text-[#D4A94F]" /> Contas Fixas
             </span>
             <span className="bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 px-2.5 py-0.5 rounded-full text-[10px]">
-              Recorrência
+              Replicação Mensal
             </span>
           </div>
           <div className="space-y-1.5">
@@ -243,14 +281,14 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       ),
     },
     {
-      id: 5,
-      badge: 'Passo 5 • Orçamento com I.A',
+      id: 6,
+      badge: 'Passo 6 • Orçamento com I.A',
       badgeColor: badgeStyle,
       title: 'Teto de Gastos & Potencial de Liberdade',
       targetName: 'Card "Teto de Gastos & Economia"',
       shortText:
-        'Estipule quanto quer gastar e poupar no mês. O card calcula em tempo real quanto essa economia rende em até 30 anos com juros compostos a 10,5% a.a. e a renda passiva mensal gerada!',
-      tip: 'Acesse o "Simulador de E se...?" completo ou use a I.A para distribuir os tetos ideais por categoria.',
+        'Defina seu teto mensal ou quanto quer poupar. O card calcula em tempo real quanto essa economia rende em até 30 anos com juros compostos (10,5% a.a.) e a renda passiva mensal gerada!',
+      tip: 'Use "Distribuir Tetos com I.A" ou abra o "Simulador de E se...?" para testar cenários de 1 a 30 anos.',
       targetId: 'tour-spending-limit-card',
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenAiBudgetModal
@@ -284,14 +322,14 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       ),
     },
     {
-      id: 6,
-      badge: 'Passo 6 • Rapidez Total',
+      id: 7,
+      badge: 'Passo 7 • Rapidez Total',
       badgeColor: badgeStyle,
       title: 'Lance Despesas Falando com a I.A',
-      targetName: 'Botão "Falar com a IA (Voz/Texto)"',
+      targetName: 'Botão "Falar com IA"',
       shortText:
-        'Gastou na rua? Clique no botão "Falar com a IA" e envie áudio ou texto como "Ifood 49,90" ou "Gasolina 100". A I.A identifica valor, categoria e data em segundos!',
-      tip: 'Prático para usar no dia a dia pelo celular ou computador sem perder nenhum gasto.',
+        'Gastou na rua? Clique em "Falar com IA" e envie áudio ou texto como "Ifood 49,90" ou "Gasolina 100". A inteligência artificial identifica valor, categoria e data em segundos!',
+      tip: 'Prático para usar no dia a dia pelo celular ou computador sem esquecer nenhum gasto.',
       targetId: 'tour-ai-btn',
       requiredTab: 'overview' as TourTabType,
       actionBtn: onOpenAiModal
@@ -308,7 +346,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
         <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2 border border-[#D4A94F]/40">
           <div className="flex items-center justify-between text-[11px] font-extrabold text-[#D4A94F]">
             <span className="flex items-center gap-1.5">
-              <Mic className="w-3.5 h-3.5 text-[#D4A94F]" /> Comando por Voz
+              <Mic className="w-3.5 h-3.5 text-[#D4A94F]" /> Comando por Voz ou Texto
             </span>
             <span className="bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/30 px-2 py-0.5 rounded-full text-[10px]">
               Gemini I.A
@@ -325,22 +363,31 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       ),
     },
     {
-      id: 7,
-      badge: 'Passo 7 • Visão do Futuro',
+      id: 8,
+      badge: 'Passo 8 • Raio-X Completo',
       badgeColor: badgeStyle,
-      title: 'Evolução & Gráficos Interativos',
+      title: 'Gráficos, Ritmo & Mês em Revista',
       targetName: 'Aba "Gráficos & Orçamento"',
       shortText:
-        'Acesse a aba "Gráficos & Orçamento" para analisar seu histórico mensal e a Distribuição de Gastos. O gráfico de categorias é 100% interativo: clique em qualquer fatia para inspecionar todas as compras daquela categoria!',
-      tip: 'Compare a evolução de despesas e receitas mês a mês para blindar sua rentabilidade.',
+        'Acompanhe seu Ritmo de Gastos (Burn Rate), Evolução Mensal, Metas por Categoria, Gráfico Donut interativo (clique na fatia para ver os gastos), Regra 50/30/20, Simulador de "E se...?" e a retrospectiva "Seu Mês em Revista"!',
+      tip: 'Abra "Seu Mês em Revista" para ver sua nota financeira, arquétipo do mês e pódio de categorias.',
       targetId: 'tour-analytics-tab-content',
       requiredTab: 'analytics' as TourTabType,
-      actionBtn: null,
+      actionBtn: onOpenMonthlyWrapped
+        ? {
+          label: 'Abrir Seu Mês em Revista',
+          icon: Trophy,
+          action: () => {
+            onClose();
+            onOpenMonthlyWrapped();
+          },
+        }
+        : null,
       preview: (
         <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2 border border-[#285E4B]">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="flex items-center gap-1.5 text-[#D4A94F]">
-              <TrendingUp className="w-3.5 h-3.5" /> Gráficos com Drilldown
+              <TrendingUp className="w-3.5 h-3.5" /> Burn Rate • 50/30/20 • Revista
             </span>
             <span className="bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/30 px-2 py-0.5 rounded-full text-[10px]">
               Interativo
@@ -353,20 +400,20 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
             <div className="flex-1 bg-[#D4A94F] rounded-t-md h-12" />
           </div>
           <p className="text-[10px] font-extrabold text-center text-[#D4A94F]">
-            Clique em qualquer fatia para ver os lançamentos!
+            Clique em qualquer fatia do gráfico para inspecionar os lançamentos!
           </p>
         </div>
       ),
     },
     {
-      id: 8,
-      badge: 'Passo 8 • Auditoria Inteligente',
+      id: 9,
+      badge: 'Passo 9 • Auditoria Inteligente',
       badgeColor: badgeStyle,
       title: 'Detetive de Economia & Sobra Real',
       targetName: 'Card "Detetive de Economia Real"',
       shortText:
-        'O Detetive identifica na hora vazamentos como delivery excessivo, assinaturas esquecidas e micro-gastos. Abra o novo Simulador de Sobra para testar cortes e ver exatamente quanto a mais sobra livre no seu bolso no mês e no ano!',
-      tip: 'Descubra quanto de fato sobrará na sua conta ao cortar despesas reais sem chute ou achismo.',
+        'O Detetive identifica na hora vazamentos como delivery excessivo, assinaturas esquecidas e micro-gastos. Abra o Simulador de Sobra Real para testar cortes e ver exatamente quanto a mais sobra livre no mês e no ano!',
+      tip: 'Descubra quanto de fato sobrará no seu bolso ao cortar despesas reais sem chute ou achismo.',
       targetId: 'tour-savings-leakage',
       requiredTab: 'analytics' as TourTabType,
       actionBtn: null,
@@ -386,6 +433,43 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
               <p className="text-[10px] text-[#78C6A3] font-semibold">+ R$ 360,00 livres todo mês</p>
             </div>
             <span className="text-xs font-black text-[#D4A94F] font-numeric">+ R$ 4.320/ano</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 10,
+      badge: 'Passo 10 • Patrimônio & Objetivos',
+      badgeColor: badgeStyle,
+      title: 'Cofres & Metas de Economia',
+      targetName: 'Aba "Metas de Economia"',
+      shortText:
+        'Crie cofres dedicados para sua Reserva de Emergência, viagens ou grandes objetivos. Registre aportes e resgates, acompanhe o progresso com prazo e transforme simulações do "E se...?" direto em metas reais!',
+      tip: 'Separe sua economia por objetivo para visualizar cada conquista chegando mais perto.',
+      targetId: 'tour-goals-tab-content',
+      requiredTab: 'goals' as TourTabType,
+      actionBtn: null,
+      preview: (
+        <div className="bg-[#102D25] dark:bg-[#0D241D] text-[#E8E4D9] p-3.5 rounded-2xl space-y-2.5 border border-[#D4A94F]/40">
+          <div className="flex items-center justify-between text-[11px] font-bold">
+            <span className="flex items-center gap-1.5 text-[#D4A94F]">
+              <PiggyBank className="w-3.5 h-3.5" /> Cofres de Patrimônio
+            </span>
+            <span className="bg-[#1C4939] text-[#78C6A3] border border-[#78C6A3]/30 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
+              Aportes & Resgates
+            </span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#16382E] border border-[#285E4B] space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-extrabold">
+              <span className="text-[#E8E4D9]">Reserva de Emergência</span>
+              <span className="text-[#D4A94F] font-numeric">68%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-[#0A1D17] overflow-hidden">
+              <div className="h-full w-[68%] rounded-full bg-[#D4A94F]" />
+            </div>
+            <p className="text-[10px] text-[#9AB3A8] font-semibold font-numeric">
+              R$ 13.600,00 de R$ 20.000,00
+            </p>
           </div>
         </div>
       ),
@@ -654,7 +738,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
               </span>
             </div>
 
-            {/* Barra de Progresso com 7 Pílulas Interativas */}
+            {/* Barra de Progresso com Pílulas Interativas */}
             <div className="flex items-center gap-1.5 py-0.5">
               {steps.map((s, idx) => (
                 <button

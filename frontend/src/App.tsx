@@ -1599,11 +1599,13 @@ const MainDashboard: React.FC = () => {
 
             {/* ABA 4: METAS DE ECONOMIA */}
             {activeTab === 'goals' && (
-              <SavingsGoalsSection
-                accounts={accounts}
-                onDataChanged={loadFinancialData}
-                privacyMode={privacyMode}
-              />
+              <div id="tour-goals-tab-content">
+                <SavingsGoalsSection
+                  accounts={accounts}
+                  onDataChanged={loadFinancialData}
+                  privacyMode={privacyMode}
+                />
+              </div>
             )}
 
           </div>
@@ -2066,11 +2068,12 @@ const MainDashboard: React.FC = () => {
         onOpenImportModal={() => setImportModalOpen(true)}
         onOpenTransactionModal={() => {
           setEditingTransaction(null);
-          setInitialTransactionType('EXPENSE');
+          setInitialTransactionType('INCOME');
           setTransactionModalOpen(true);
         }}
         onOpenAiModal={() => setAiModalOpen(true)}
         onOpenAiBudgetModal={() => setAiBudgetModalOpen(true)}
+        onOpenMonthlyWrapped={() => setIsMonthlyWrappedOpen(true)}
       />
 
       {/* Central de Métricas, Funil e Telemetria (Exclusivo Administrador: pedrodev2020@gmail.com) */}
