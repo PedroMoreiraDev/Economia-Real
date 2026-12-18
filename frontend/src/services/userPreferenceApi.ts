@@ -2,6 +2,13 @@ import { API_BASE_URL, notifyAuthExpired } from './apiConfig';
 
 export interface UserPreferencesDto {
   onboardingCompleted: boolean;
+  invoiceClosingDay?: number | null;
+}
+
+export interface UpdateUserPreferencesPayload {
+  onboardingCompleted?: boolean;
+  invoiceClosingDay?: number | null;
+  clearInvoiceClosingDay?: boolean;
 }
 
 export async function getUserPreferencesApi(token: string): Promise<UserPreferencesDto> {
@@ -22,7 +29,7 @@ export async function getUserPreferencesApi(token: string): Promise<UserPreferen
 
 export async function updateUserPreferencesApi(
   token: string,
-  data: Partial<UserPreferencesDto>
+  data: UpdateUserPreferencesPayload
 ): Promise<UserPreferencesDto> {
   const res = await fetch(`${API_BASE_URL}/users/preferences`, {
     method: 'PATCH',

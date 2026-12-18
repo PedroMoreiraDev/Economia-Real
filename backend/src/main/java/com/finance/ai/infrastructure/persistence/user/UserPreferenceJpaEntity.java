@@ -20,6 +20,9 @@ public class UserPreferenceJpaEntity {
     @Column(name = "onboarding_completed", nullable = false)
     private boolean onboardingCompleted;
 
+    @Column(name = "invoice_closing_day")
+    private Integer invoiceClosingDay;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -32,6 +35,7 @@ public class UserPreferenceJpaEntity {
         var entity = new UserPreferenceJpaEntity();
         entity.userId = domain.getUserId();
         entity.onboardingCompleted = domain.isOnboardingCompleted();
+        entity.invoiceClosingDay = domain.getInvoiceClosingDay();
         entity.createdAt = domain.getCreatedAt();
         entity.updatedAt = domain.getUpdatedAt();
         return entity;
@@ -41,6 +45,7 @@ public class UserPreferenceJpaEntity {
         return new UserPreference(
                 this.userId,
                 this.onboardingCompleted,
+                this.invoiceClosingDay,
                 this.createdAt,
                 this.updatedAt
         );
@@ -51,6 +56,9 @@ public class UserPreferenceJpaEntity {
 
     public boolean isOnboardingCompleted() { return onboardingCompleted; }
     public void setOnboardingCompleted(boolean onboardingCompleted) { this.onboardingCompleted = onboardingCompleted; }
+
+    public Integer getInvoiceClosingDay() { return invoiceClosingDay; }
+    public void setInvoiceClosingDay(Integer invoiceClosingDay) { this.invoiceClosingDay = invoiceClosingDay; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

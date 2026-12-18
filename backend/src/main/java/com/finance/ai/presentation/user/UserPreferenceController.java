@@ -8,6 +8,7 @@ import com.finance.ai.presentation.user.dto.UserPreferenceResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -35,18 +36,29 @@ public class UserPreferenceController {
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
         var pref = getUserPreferenceUseCase.execute(user.userId());
-        return ResponseEntity.ok(new UserPreferenceResponse(pref.isOnboardingCompleted()));
+        return ResponseEntity.ok(new UserPreferenceResponse(
+                pref.isOnboardingCompleted(),
+                pref.getInvoiceClosingDay()
+        ));
     }
 
     @PatchMapping
-    @Operation(summary = "Atualiza preferências específicas do usuário (ex: conclusão de tutorial)")
+    @Operation(summary = "Atualiza preferências específicas do usuário (ex: conclusão de tutorial e dia de fechamento da fatura)")
     public ResponseEntity<UserPreferenceResponse> updatePreferences(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody UpdateUserPreferenceRequest request) {
+            @Valid @RequestBody UpdateUserPreferenceRequest request) {
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 
-        var pref = updateUserPreferenceUseCase.execute(user.userId(), request.onboardingCompleted());
-        return ResponseEntity.ok(new UserPreferenceResponse(pref.isOnboardingCompleted()));
+        var pref = updateUserPreferenceUseCase.execute(
+                user.userId(),
+                request.onboardingCompleted(),
+                request.invoiceClosingDay(),
+                request.clearInvoiceClosingDay()
+        );
+        return ResponseEntity.ok(new UserPreferenceResponse(
+                pref.isOnboardingCompleted(),
+                pref.getInvoiceClosingDay()
+        ));
     }
 }
 

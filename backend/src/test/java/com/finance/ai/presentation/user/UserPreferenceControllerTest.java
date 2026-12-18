@@ -68,30 +68,45 @@ class UserPreferenceControllerTest {
     @DisplayName("GET /api/v1/users/preferences - Deve retornar as preferências do usuário")
     void deveRetornarPreferenciasDoUsuario() throws Exception {
         mockAuthentication();
-        UserPreference pref = new UserPreference(userId, true, Instant.now(), Instant.now());
+        UserPreference pref = new UserPreference(userId, true, 5, Instant.now(), Instant.now());
         when(getUserPreferenceUseCase.execute(eq(userId))).thenReturn(pref);
 
         mockMvc.perform(get("/api/v1/users/preferences")
                         .header("Authorization", "Bearer " + validToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.onboardingCompleted").value(true));
+                .andExpect(jsonPath("$.onboardingCompleted").value(true))
+                .andExpect(jsonPath("$.invoiceClosingDay").value(5));
     }
 
     @Test
     @DisplayName("PATCH /api/v1/users/preferences - Deve atualizar preferências com sucesso")
     void deveAtualizarPreferenciasComSucesso() throws Exception {
         mockAuthentication();
-        UserPreference updated = new UserPreference(userId, true, Instant.now(), Instant.now());
-        when(updateUserPreferenceUseCase.execute(eq(userId), eq(true))).thenReturn(updated);
+        UserPreference updated = new UserPreference(userId, true, 5, Instant.now(), Instant.now());
+        when(updateUserPreferenceUseCase.execute(eq(userId), eq(true), eq(5), eq(null))).thenReturn(updated);
 
-        var request = new UpdateUserPreferenceRequest(true);
+        var request = new UpdateUserPreferenceRequest(true, 5, null);
 
         mockMvc.perform(patch("/api/v1/users/preferences")
                         .header("Authorization", "Bearer " + validToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.onboardingCompleted").value(true));
+                .andExpect(jsonPath("$.onboardingCompleted").value(true))
+                .andExpect(jsonPath("$.invoiceClosingDay").value(5));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/users/preferences - Deve rejeitar dia de fechamento inválido (fora de 1..31)")
+    void deveRejeitarDiaDeFechamentoInvalido() throws Exception {
+        mockAuthentication();
+        var request = new UpdateUserPreferenceRequest(null, 32, null);
+
+        mockMvc.perform(patch("/api/v1/users/preferences")
+                        .header("Authorization", "Bearer " + validToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
     }
 }
 

@@ -110,6 +110,12 @@ import {
   SpendingLimitResolution,
 } from './utils/spendingLimitTimeline';
 import { getLocalDateIso } from './utils/dateUtils';
+import {
+  addMonthsToYearMonth,
+  getOpenInvoiceMonth,
+  getCachedInvoiceClosingDay,
+  cacheInvoiceClosingDay,
+} from './utils/invoiceCycle';
 
 function formatBRL(amount: number | undefined): string {
   if (amount === undefined || isNaN(amount)) return 'R$ 0,00';
@@ -206,9 +212,18 @@ const MainDashboard: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Navegação de Mês e Filtros Temporais Globais
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthStr());
+  // Navegação de Mês, Ciclo de Fatura e Filtros Temporais Globais
+  const [invoiceClosingDay, setInvoiceClosingDay] = useState<number | null>(() => {
+    return user?.id ? getCachedInvoiceClosingDay(user.id) : null;
+  });
+  const [inferredOpenNextMonth, setInferredOpenNextMonth] = useState<boolean>(false);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    const cachedClosing = user?.id ? getCachedInvoiceClosingDay(user.id) : null;
+    return getOpenInvoiceMonth(cachedClosing);
+  });
   const [txFilterMode, setTxFilterMode] = useState<'month' | 'all'>('month');
+  const userManuallyNavigatedMonthRef = useRef<boolean>(false);
+  const inferredCheckDoneRef = useRef<boolean>(false);
 
   // Modo Escuro (Dark Mode) centralizado via ThemeContext
   const { isDarkMode } = useTheme();
@@ -270,6 +285,13 @@ const MainDashboard: React.FC = () => {
 
     if (isAuthenticated && user?.id) {
       const isTourDisabledLocal = localStorage.getItem(`economia_real_tutorial_disabled_${user.id}`) === 'true';
+      const cachedClosingDay = getCachedInvoiceClosingDay(user.id);
+      if (cachedClosingDay !== null) {
+        setInvoiceClosingDay(cachedClosingDay);
+        if (!userManuallyNavigatedMonthRef.current) {
+          setSelectedMonth(getOpenInvoiceMonth(cachedClosingDay));
+        }
+      }
 
       if (token) {
         getUserPreferencesApi(token)
@@ -285,6 +307,21 @@ const MainDashboard: React.FC = () => {
             } else {
               scheduleTourOpen();
             }
+
+            const serverClosingDay = pref.invoiceClosingDay ?? null;
+            if (serverClosingDay !== null) {
+              cacheInvoiceClosingDay(user.id, serverClosingDay);
+              setInvoiceClosingDay(serverClosingDay);
+              setInferredOpenNextMonth(false);
+              if (!userManuallyNavigatedMonthRef.current) {
+                setSelectedMonth(getOpenInvoiceMonth(serverClosingDay));
+              }
+            } else if (cachedClosingDay !== null) {
+              // Migração local -> nuvem do dia de fechamento salvo no dispositivo
+              updateUserPreferencesApi(token, { invoiceClosingDay: cachedClosingDay }).catch(() => {});
+            } else {
+              setInvoiceClosingDay(null);
+            }
           })
           .catch(() => {
             if (!active) return;
@@ -297,6 +334,11 @@ const MainDashboard: React.FC = () => {
       }
     } else {
       setIsTourOpen(false);
+      setInvoiceClosingDay(null);
+      setInferredOpenNextMonth(false);
+      userManuallyNavigatedMonthRef.current = false;
+      inferredCheckDoneRef.current = false;
+      setSelectedMonth(getCurrentMonthStr());
     }
 
     return () => {
@@ -477,7 +519,60 @@ const MainDashboard: React.FC = () => {
     }
   }, [token, selectedMonth, txFilterMode, dateMode, user]);
 
+  const currentMonthStr = getCurrentMonthStr();
+  const configuredOpenInvoiceMonth = getOpenInvoiceMonth(invoiceClosingDay);
+  const openInvoiceMonth = invoiceClosingDay !== null
+    ? configuredOpenInvoiceMonth
+    : (inferredOpenNextMonth ? addMonthsToYearMonth(currentMonthStr, 1) : currentMonthStr);
+  const isCurrentMonthInvoiceClosed = openInvoiceMonth !== currentMonthStr;
+
+  // Fallback automático sem tela vazia quando o usuário ainda não configurou dia de fechamento:
+  // se a fatura do mês atual já venceu (hoje > maior settlementDate de cartão no mês) e o próximo mês já tem lançamentos,
+  // direciona automaticamente para a fatura em aberto do próximo mês.
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      !token ||
+      invoiceClosingDay !== null ||
+      inferredCheckDoneRef.current ||
+      userManuallyNavigatedMonthRef.current ||
+      dateMode !== 'SETTLEMENT' ||
+      selectedMonth !== currentMonthStr ||
+      transactions.length === 0
+    ) {
+      return;
+    }
+
+    const todayIso = getLocalDateIso();
+    const cardDueDatesInCurrentMonth = transactions
+      .filter(
+        (t) =>
+          t.type === 'EXPENSE' &&
+          t.settlementDate &&
+          t.settlementDate !== t.accrualDate &&
+          t.settlementDate.startsWith(currentMonthStr)
+      )
+      .map((t) => t.settlementDate as string);
+
+    if (cardDueDatesInCurrentMonth.length === 0) return;
+    const maxDueDate = cardDueDatesInCurrentMonth.reduce((a, b) => (a > b ? a : b));
+    if (todayIso <= maxDueDate) return;
+
+    inferredCheckDoneRef.current = true;
+    const nextMonth = addMonthsToYearMonth(currentMonthStr, 1);
+    const { startDate: nextStart, endDate: nextEnd } = getMonthRange(nextMonth);
+    fetchSummaryApi(token, nextStart, nextEnd, 'SETTLEMENT')
+      .then((nextSum) => {
+        if (!userManuallyNavigatedMonthRef.current && nextSum.transactionCount > 0) {
+          setInferredOpenNextMonth(true);
+          setSelectedMonth(nextMonth);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, token, invoiceClosingDay, dateMode, selectedMonth, currentMonthStr, transactions]);
+
   const handlePrevMonth = () => {
+    userManuallyNavigatedMonthRef.current = true;
     const [y, m] = selectedMonth.split('-').map(Number);
     const date = new Date(y, m - 2, 1);
     const newY = date.getFullYear();
@@ -486,6 +581,7 @@ const MainDashboard: React.FC = () => {
   };
 
   const handleNextMonth = () => {
+    userManuallyNavigatedMonthRef.current = true;
     const [y, m] = selectedMonth.split('-').map(Number);
     const date = new Date(y, m, 1);
     const newY = date.getFullYear();
@@ -494,16 +590,60 @@ const MainDashboard: React.FC = () => {
   };
 
   const handleCurrentMonth = () => {
+    userManuallyNavigatedMonthRef.current = true;
     setSelectedMonth(getCurrentMonthStr());
+  };
+
+  const handleGoToOpenInvoice = () => {
+    userManuallyNavigatedMonthRef.current = true;
+    setSelectedMonth(openInvoiceMonth);
   };
 
   const handleSelectMonthInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.value) {
+      userManuallyNavigatedMonthRef.current = true;
       setSelectedMonth(e.target.value);
     }
   };
 
-  const isCurrentMonth = selectedMonth === getCurrentMonthStr();
+  const handleChangeDateMode = (nextMode: TransactionDateMode) => {
+    setDateMode(nextMode);
+    if (isCurrentMonthInvoiceClosed) {
+      if (nextMode === 'ACCRUAL' && selectedMonth === openInvoiceMonth) {
+        setSelectedMonth(currentMonthStr);
+      } else if (nextMode === 'SETTLEMENT' && selectedMonth === currentMonthStr) {
+        setSelectedMonth(openInvoiceMonth);
+      }
+    }
+  };
+
+  const handleChangeInvoiceClosingDay = (day: number | null) => {
+    setInvoiceClosingDay(day);
+    setInferredOpenNextMonth(false);
+    if (user?.id) {
+      cacheInvoiceClosingDay(user.id, day);
+    }
+    if (token) {
+      updateUserPreferencesApi(
+        token,
+        day === null ? { clearInvoiceClosingDay: true } : { invoiceClosingDay: day }
+      ).catch((err) => console.warn('Erro ao salvar dia de fechamento na nuvem:', err));
+    }
+
+    if (dateMode === 'SETTLEMENT') {
+      const targetMonth = getOpenInvoiceMonth(day);
+      setSelectedMonth(targetMonth);
+      if (day !== null) {
+        showToast(`Fechamento definido para o dia ${day} — exibindo ${formatMonthLabel(targetMonth)}.`);
+      } else {
+        showToast('Dia de fechamento removido — usando mês calendário.');
+      }
+    } else {
+      showToast(day !== null ? `Dia de fechamento salvo para o dia ${day}.` : 'Dia de fechamento removido.');
+    }
+  };
+
+  const isCurrentMonth = selectedMonth === currentMonthStr;
 
   useEffect(() => {
     if (isAuthenticated && token) {
@@ -1026,12 +1166,17 @@ const MainDashboard: React.FC = () => {
               selectedMonth={selectedMonth}
               isCurrentMonth={isCurrentMonth}
               dateMode={dateMode}
-              onChangeDateMode={setDateMode}
+              onChangeDateMode={handleChangeDateMode}
+              invoiceClosingDay={invoiceClosingDay}
+              onChangeInvoiceClosingDay={handleChangeInvoiceClosingDay}
+              openInvoiceMonth={openInvoiceMonth}
+              isCurrentMonthInvoiceClosed={isCurrentMonthInvoiceClosed}
               formatMonthLabel={formatMonthLabel}
               getCurrentMonthStr={getCurrentMonthStr}
               onPrevMonth={handlePrevMonth}
               onNextMonth={handleNextMonth}
               onCurrentMonth={handleCurrentMonth}
+              onGoToOpenInvoice={handleGoToOpenInvoice}
               onSelectMonthInput={handleSelectMonthInput}
             />
 
