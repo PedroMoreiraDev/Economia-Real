@@ -607,13 +607,14 @@ const MainDashboard: React.FC = () => {
   };
 
   const handleChangeDateMode = (nextMode: TransactionDateMode) => {
+    if (nextMode === dateMode) return;
     setDateMode(nextMode);
-    if (isCurrentMonthInvoiceClosed) {
-      if (nextMode === 'ACCRUAL' && selectedMonth === openInvoiceMonth) {
-        setSelectedMonth(currentMonthStr);
-      } else if (nextMode === 'SETTLEMENT' && selectedMonth === currentMonthStr) {
-        setSelectedMonth(openInvoiceMonth);
-      }
+    if (nextMode === 'ACCRUAL') {
+      // Em "Data do Gasto", vai direto para o mês calendário atual (onde estão os gastos feitos hoje)
+      setSelectedMonth(currentMonthStr);
+    } else {
+      // Em "Venc. da Fatura", vai direto para o mês da fatura aberta em andamento
+      setSelectedMonth(openInvoiceMonth);
     }
   };
 
