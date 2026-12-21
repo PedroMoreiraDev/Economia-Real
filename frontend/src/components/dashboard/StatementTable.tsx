@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Receipt,
   Calendar,
@@ -14,6 +14,9 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   ArrowLeftRight,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
   DollarSign,
   Repeat,
   Pencil,
@@ -25,6 +28,12 @@ import { InlineDatePicker } from '../InlineDatePicker';
 import { InlineCategorySelect } from '../InlineCategorySelect';
 import { InlineCurrencyInput } from '../CurrencyInput';
 import { cleanTransactionNotes } from '../../utils/recurringNotes';
+import {
+  StatementSortField,
+  SortDirection,
+  getDefaultSortDirection,
+  sortStatementTransactions,
+} from '../../utils/statementSort';
 
 export interface RecurringProgressInfo {
   current: number;
@@ -176,6 +185,45 @@ export const StatementTable: React.FC<StatementTableProps> = ({
   onRequestDeleteTransaction,
   onOpenCreateCategory,
 }) => {
+  const [sortField, setSortField] = useState<StatementSortField>('date');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  const sortedTransactions = useMemo(
+    () => sortStatementTransactions(displayedTransactions, categories, sortField, sortDirection),
+    [displayedTransactions, categories, sortField, sortDirection]
+  );
+
+  const handleSort = (field: StatementSortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(getDefaultSortDirection(field));
+    }
+  };
+
+  const getAriaSort = (field: StatementSortField): 'ascending' | 'descending' | 'none' => {
+    if (sortField !== field) return 'none';
+    return sortDirection === 'asc' ? 'ascending' : 'descending';
+  };
+
+  const renderSortIcon = (field: StatementSortField) => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="w-3 h-3 opacity-40 group-hover/sort:opacity-90 transition-opacity shrink-0" />;
+    }
+    return sortDirection === 'asc'
+      ? <ArrowUp className="w-3 h-3 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.6] shrink-0" />
+      : <ArrowDown className="w-3 h-3 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.6] shrink-0" />;
+  };
+
+  const getSortTitle = (field: StatementSortField, label: string) => {
+    if (sortField !== field) {
+      return `Ordenar por ${label}`;
+    }
+    const dirText = sortDirection === 'asc' ? 'crescente' : 'decrescente';
+    return `Ordenado por ${label} (${dirText}). Clique para inverter.`;
+  };
+
   return (
     <div id="tour-statement-section" className="lg:col-span-2 card-duo p-4 sm:p-5 space-y-4">
       {/* 1. Cabeçalho do Extrato e Pílulas de Alternância */}
@@ -442,7 +490,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
           <>
             {/* 4.1 Visualização em Cards Táteis para Dispositivos Móveis (< md) */}
             <div className="block md:hidden space-y-3">
-              <div className="flex items-center justify-between pb-1 px-1 text-xs text-slate-500 font-bold border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2 pb-1.5 px-1 text-xs text-slate-500 font-bold border-b border-slate-100 flex-wrap">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -454,10 +502,40 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                     {selectedTxIds.size > 0 ? `${selectedTxIds.size} de ${displayedTransactions.length}` : `Todos (${displayedTransactions.length})`}
                   </span>
                 </label>
-                <span className="text-[10px] text-slate-400">Toque no card para editar</span>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Ordenar movimentações por"
+                    value={sortField}
+                    onChange={(e) => {
+                      const nextField = e.target.value as StatementSortField;
+                      setSortField(nextField);
+                      setSortDirection(getDefaultSortDirection(nextField));
+                    }}
+                    className="bg-white dark:bg-[#102D25] border border-slate-200 dark:border-[#214E3E] rounded-lg px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-[#E8E4D9] focus:outline-none focus:border-[#1C4939]"
+                  >
+                    <option value="date">Data</option>
+                    <option value="description">Descrição</option>
+                    <option value="category">Categoria</option>
+                    <option value="amount">Valor</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    className="p-1.5 rounded-lg bg-white dark:bg-[#102D25] border border-slate-200 dark:border-[#214E3E] text-[#1C4939] dark:text-[#D4A94F]"
+                    title={sortDirection === 'asc' ? 'Ordem crescente (toque para inverter)' : 'Ordem decrescente (toque para inverter)'}
+                    aria-label="Inverter direção da ordenação"
+                  >
+                    {sortDirection === 'asc' ? (
+                      <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" />
+                    ) : (
+                      <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" />
+                    )}
+                  </button>
+                </div>
               </div>
 
-              {displayedTransactions.map((tx) => {
+              {sortedTransactions.map((tx) => {
                 const isSelected = selectedTxIds.has(tx.id);
                 const isRowUncategorized = !tx.categoryId && tx.type !== 'TRANSFER' && tx.type !== 'INVOICE_PAYMENT';
 
@@ -673,15 +751,71 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                         title={selectedTxIds.size === displayedTransactions.length ? 'Desmarcar todos' : 'Selecionar todos'}
                       />
                     </th>
-                    <th className="py-2.5 px-1.5 w-[108px]">Data</th>
-                    <th className="py-2.5 px-2">Descrição</th>
-                    <th className="py-2.5 px-1.5 w-[148px]">Categoria</th>
-                    <th className="py-2.5 px-1.5 w-[118px] text-right">Valor</th>
+                    <th className="py-2.5 px-1.5 w-[108px]" aria-sort={getAriaSort('date')}>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('date')}
+                        title={getSortTitle('date', 'Data')}
+                        className={`group/sort inline-flex items-center gap-1 uppercase tracking-wider font-extrabold transition-colors cursor-pointer select-none ${
+                          sortField === 'date'
+                            ? 'text-[#1C4939] dark:text-[#D4A94F]'
+                            : 'text-slate-400 hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
+                        }`}
+                      >
+                        <span>Data</span>
+                        {renderSortIcon('date')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2" aria-sort={getAriaSort('description')}>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('description')}
+                        title={getSortTitle('description', 'Descrição')}
+                        className={`group/sort inline-flex items-center gap-1 uppercase tracking-wider font-extrabold transition-colors cursor-pointer select-none ${
+                          sortField === 'description'
+                            ? 'text-[#1C4939] dark:text-[#D4A94F]'
+                            : 'text-slate-400 hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
+                        }`}
+                      >
+                        <span>Descrição</span>
+                        {renderSortIcon('description')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-1.5 w-[148px]" aria-sort={getAriaSort('category')}>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('category')}
+                        title={getSortTitle('category', 'Categoria')}
+                        className={`group/sort inline-flex items-center gap-1 uppercase tracking-wider font-extrabold transition-colors cursor-pointer select-none ${
+                          sortField === 'category'
+                            ? 'text-[#1C4939] dark:text-[#D4A94F]'
+                            : 'text-slate-400 hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
+                        }`}
+                      >
+                        <span>Categoria</span>
+                        {renderSortIcon('category')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-1.5 w-[118px] text-right" aria-sort={getAriaSort('amount')}>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('amount')}
+                        title={getSortTitle('amount', 'Valor')}
+                        className={`group/sort inline-flex items-center justify-end gap-1 ml-auto uppercase tracking-wider font-extrabold transition-colors cursor-pointer select-none ${
+                          sortField === 'amount'
+                            ? 'text-[#1C4939] dark:text-[#D4A94F]'
+                            : 'text-slate-400 hover:text-[#102D25] dark:hover:text-[#E8E4D9]'
+                        }`}
+                      >
+                        {renderSortIcon('amount')}
+                        <span>Valor</span>
+                      </button>
+                    </th>
                     <th className="py-2.5 px-1 w-[56px] text-center">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-bold">
-                  {displayedTransactions.map((tx) => {
+                  {sortedTransactions.map((tx) => {
                     const isSelected = selectedTxIds.has(tx.id);
                     const isRowUncategorized = !tx.categoryId && tx.type !== 'TRANSFER' && tx.type !== 'INVOICE_PAYMENT';
 
