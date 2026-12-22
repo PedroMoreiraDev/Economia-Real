@@ -116,6 +116,7 @@ import {
   getCachedInvoiceClosingDay,
   cacheInvoiceClosingDay,
 } from './utils/invoiceCycle';
+import { isRecurringTransaction } from './utils/recurringDetection';
 
 function formatBRL(amount: number | undefined): string {
   if (amount === undefined || isNaN(amount)) return 'R$ 0,00';
@@ -247,6 +248,7 @@ const MainDashboard: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [showOnlyUncategorized, setShowOnlyUncategorized] = useState<boolean>(false);
+  const [showOnlyRecurring, setShowOnlyRecurring] = useState<boolean>(false);
 
   // Modais
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
@@ -663,6 +665,7 @@ const MainDashboard: React.FC = () => {
       setTypeFilter('ALL');
       setCategoryFilter('ALL');
       setShowOnlyUncategorized(false);
+      setShowOnlyRecurring(false);
       setSelectedTxIds(new Set());
       setSummary({
         totalIncome: 0,
@@ -742,9 +745,14 @@ const MainDashboard: React.FC = () => {
     (t) => !t.categoryId && t.type !== 'TRANSFER' && t.type !== 'INVOICE_PAYMENT'
   ).length;
 
-  // Filtragem avançada com busca textual, categoria e tipo de movimentação
+  const recurringCount = baseTransactions.filter(isRecurringTransaction).length;
+
+  // Filtragem avançada com busca textual, categoria, recorrência e tipo de movimentação
   const displayedTransactions = baseTransactions.filter((t) => {
     if (showOnlyUncategorized && (t.categoryId || t.type === 'TRANSFER' || t.type === 'INVOICE_PAYMENT')) {
+      return false;
+    }
+    if (showOnlyRecurring && !isRecurringTransaction(t)) {
       return false;
     }
     if (typeFilter === 'INCOME' && t.type !== 'INCOME') return false;
@@ -1688,6 +1696,9 @@ const MainDashboard: React.FC = () => {
                   showOnlyUncategorized={showOnlyUncategorized}
                   onShowOnlyUncategorizedChange={setShowOnlyUncategorized}
                   uncategorizedCount={uncategorizedCount}
+                  showOnlyRecurring={showOnlyRecurring}
+                  onShowOnlyRecurringChange={setShowOnlyRecurring}
+                  recurringCount={recurringCount}
                   typeFilter={typeFilter}
                   onTypeFilterChange={setTypeFilter}
                   selectedTxIds={selectedTxIds}

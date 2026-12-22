@@ -34,69 +34,18 @@ import {
   getDefaultSortDirection,
   sortStatementTransactions,
 } from '../../utils/statementSort';
+import {
+  RecurringProgressInfo,
+  getRecurringProgressInfo,
+  isRecurringTransaction,
+  calculateFilteredTotals,
+} from '../../utils/recurringDetection';
 
-export interface RecurringProgressInfo {
-  current: number;
-  total: number;
-  remaining: number;
-  badgeLabel: string;
-  tooltip: string;
-}
+export type { RecurringProgressInfo };
+export { getRecurringProgressInfo };
 
-export function getRecurringProgressInfo(tx: Transaction): RecurringProgressInfo | null {
-  let current = tx.recurringCurrent;
-  let total = tx.recurringTotal;
-  let remaining = tx.recurringRemaining;
-
-  // Fallback 1: se não veio preenchido do backend, tenta extrair da descrição
-  if ((!total || total <= 1) && tx.description) {
-    const descMatch = tx.description.match(/(?:\b(?:parcela|parc\.?)\s*)?\(?(\d{1,2})\s*(?:\/|\s+de\s+)\s*(\d{1,2})\)?/i);
-    if (descMatch) {
-      const c = parseInt(descMatch[1], 10);
-      const t = parseInt(descMatch[2], 10);
-      if (!isNaN(c) && !isNaN(t) && t > 1 && c >= 1 && c <= t && t <= 99) {
-        current = c;
-        total = t;
-        remaining = Math.max(0, t - c);
-      }
-    }
-  }
-
-  // Fallback 2: se não vier preenchido do backend, tenta extrair das notas se contiver "(X/Y)"
-  if ((!total || total <= 1) && tx.notes) {
-    const match = tx.notes.match(/\((\d+)\/(\d+)\)/);
-    if (match) {
-      const c = parseInt(match[1], 10);
-      const t = parseInt(match[2], 10);
-      if (!isNaN(c) && !isNaN(t) && t > 1 && c >= 1 && c <= t) {
-        current = c;
-        total = t;
-        remaining = Math.max(0, t - c);
-      }
-    }
-  }
-
-  if (!total || total <= 1) {
-    return null;
-  }
-
-  const c = current || 1;
-  const rem = remaining !== undefined ? remaining : Math.max(0, total - c);
-
-  let badgeLabel = '';
-  if (rem === 0) {
-    badgeLabel = 'Última';
-  } else if (rem === 1) {
-    badgeLabel = tx.type === 'INCOME' ? 'Resta 1' : 'Falta 1';
-  } else {
-    badgeLabel = tx.type === 'INCOME' ? `Restam ${rem}` : `Faltam ${rem}`;
-  }
-
-  const tooltip = tx.type === 'INCOME'
-    ? `Entrada ${c} de ${total} • Restam ${rem} para concluir`
-    : `Parcela ${c} de ${total} • Faltam ${rem} para pagar por completo`;
-
-  return { current: c, total, remaining: rem, badgeLabel, tooltip };
+function formatBRLAmount(amount: number): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount);
 }
 
 export interface StatementTableProps {
@@ -122,6 +71,9 @@ export interface StatementTableProps {
   showOnlyUncategorized: boolean;
   onShowOnlyUncategorizedChange: (val: boolean) => void;
   uncategorizedCount: number;
+  showOnlyRecurring: boolean;
+  onShowOnlyRecurringChange: (val: boolean) => void;
+  recurringCount: number;
   typeFilter: 'ALL' | 'INCOME' | 'EXPENSE';
   onTypeFilterChange: (type: 'ALL' | 'INCOME' | 'EXPENSE') => void;
 
@@ -167,6 +119,9 @@ export const StatementTable: React.FC<StatementTableProps> = ({
   showOnlyUncategorized,
   onShowOnlyUncategorizedChange,
   uncategorizedCount,
+  showOnlyRecurring,
+  onShowOnlyRecurringChange,
+  recurringCount,
   typeFilter,
   onTypeFilterChange,
   selectedTxIds,
@@ -191,6 +146,11 @@ export const StatementTable: React.FC<StatementTableProps> = ({
   const sortedTransactions = useMemo(
     () => sortStatementTransactions(displayedTransactions, categories, sortField, sortDirection),
     [displayedTransactions, categories, sortField, sortDirection]
+  );
+
+  const recurringTotals = useMemo(
+    () => (showOnlyRecurring ? calculateFilteredTotals(sortedTransactions) : null),
+    [showOnlyRecurring, sortedTransactions]
   );
 
   const handleSort = (field: StatementSortField) => {
@@ -362,6 +322,27 @@ export const StatementTable: React.FC<StatementTableProps> = ({
             Despesas
           </button>
 
+          {(recurringCount > 0 || showOnlyRecurring) && (
+            <button
+              type="button"
+              onClick={() => onShowOnlyRecurringChange(!showOnlyRecurring)}
+              aria-pressed={showOnlyRecurring}
+              className={`text-[11px] font-extrabold px-2.5 py-1 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer ${
+                showOnlyRecurring
+                  ? 'bg-[#102D25] dark:bg-[#D4A94F] text-[#D4A94F] dark:text-[#102D25] shadow-sm ring-2 ring-[#D4A94F]/40'
+                  : 'bg-[#F7EFE0] dark:bg-[#16382E] text-[#102D25] dark:text-[#D4A94F] hover:bg-[#EFE4CC] dark:hover:bg-[#1C4939] border border-[#D4A94F]/50 dark:border-[#D4A94F]/40'
+              }`}
+              title={
+                showOnlyRecurring
+                  ? 'Mostrando apenas recorrentes e parcelas. Clique para mostrar todos.'
+                  : 'Filtrar apenas lançamentos recorrentes e compras parceladas'
+              }
+            >
+              <Repeat className="w-3 h-3 stroke-[2.5] shrink-0" />
+              <span>Recorrentes ({recurringCount})</span>
+            </button>
+          )}
+
           {uncategorizedCount > 0 && (
             <button
               type="button"
@@ -387,6 +368,41 @@ export const StatementTable: React.FC<StatementTableProps> = ({
           )}
         </div>
       </div>
+
+      {/* 2.5 Resumo discreto do subtotal quando o filtro de Recorrentes/Parcelas está ativo */}
+      {showOnlyRecurring && recurringTotals && recurringTotals.count > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#F7EFE0]/70 dark:bg-[#16382E] border border-[#D4A94F]/45 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 font-extrabold text-[#102D25] dark:text-[#D4A94F]">
+              <Repeat className="w-3.5 h-3.5 stroke-[2.5]" />
+              {recurringTotals.count === 1
+                ? '1 lançamento recorrente/parcelado'
+                : `${recurringTotals.count} lançamentos recorrentes/parcelados`}
+            </span>
+            <span className="text-slate-400 hidden sm:inline">•</span>
+            <div className="flex items-center gap-3 flex-wrap font-numeric font-extrabold">
+              {recurringTotals.expenseTotal > 0 && (
+                <span className="text-rose-600 dark:text-rose-400">
+                  Saídas: {privacyMode ? '••••••' : `- ${formatBRLAmount(recurringTotals.expenseTotal)}`}
+                </span>
+              )}
+              {recurringTotals.incomeTotal > 0 && (
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  Entradas: {privacyMode ? '••••••' : `+ ${formatBRLAmount(recurringTotals.incomeTotal)}`}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onShowOnlyRecurringChange(false)}
+            className="text-[11px] font-bold text-[#526B61] dark:text-[#9AB3A8] hover:text-[#102D25] dark:hover:text-[#E8E4D9] underline self-start sm:self-auto cursor-pointer"
+          >
+            Mostrar todos
+          </button>
+        </div>
+      )}
 
       {/* 3. Barra Contextual de Ações em Massa */}
       {selectedTxIds.size > 0 && (
@@ -455,22 +471,25 @@ export const StatementTable: React.FC<StatementTableProps> = ({
             <p className="text-xs font-bold text-slate-400 dark:!text-slate-300">
               {searchQuery
                 ? `Nenhum resultado encontrado para "${searchQuery}".`
-                : categoryFilter !== 'ALL'
-                  ? `Nenhuma movimentação encontrada para o filtro de categoria selecionado.`
-                  : showOnlyUncategorized
-                    ? `Nenhuma movimentação sem categoria encontrada.`
-                    : typeFilter !== 'ALL'
-                      ? `Nenhuma ${typeFilter === 'INCOME' ? 'receita' : 'despesa'} encontrada no período.`
-                      : txFilterMode === 'month'
-                        ? `Nenhuma movimentação registrada em ${formatMonthLabel(selectedMonth)}.`
-                        : 'Nenhuma movimentação registrada.'}
+                : showOnlyRecurring
+                  ? `Nenhum lançamento recorrente ou parcelado encontrado com os filtros atuais.`
+                  : categoryFilter !== 'ALL'
+                    ? `Nenhuma movimentação encontrada para o filtro de categoria selecionado.`
+                    : showOnlyUncategorized
+                      ? `Nenhuma movimentação sem categoria encontrada.`
+                      : typeFilter !== 'ALL'
+                        ? `Nenhuma ${typeFilter === 'INCOME' ? 'receita' : 'despesa'} encontrada no período.`
+                        : txFilterMode === 'month'
+                          ? `Nenhuma movimentação registrada em ${formatMonthLabel(selectedMonth)}.`
+                          : 'Nenhuma movimentação registrada.'}
             </p>
-            {searchQuery || categoryFilter !== 'ALL' || showOnlyUncategorized || typeFilter !== 'ALL' ? (
+            {searchQuery || categoryFilter !== 'ALL' || showOnlyUncategorized || showOnlyRecurring || typeFilter !== 'ALL' ? (
               <button
                 onClick={() => {
                   onSearchQueryChange('');
                   onCategoryFilterChange('ALL');
                   onShowOnlyUncategorizedChange(false);
+                  onShowOnlyRecurringChange(false);
                   onTypeFilterChange('ALL');
                 }}
                 className="btn-duo btn-duo-white text-xs px-3.5 py-1.5"
@@ -625,18 +644,8 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                             {tx.description}
                           </p>
                           {(() => {
+                            if (!isRecurringTransaction(tx)) return null;
                             const progress = getRecurringProgressInfo(tx);
-                            const isRec = Boolean(
-                              progress !== null ||
-                              (tx.notes && (
-                                tx.notes.includes('RECURRING_INCOME:') ||
-                                tx.notes.includes('RECURRING_EXPENSE:') ||
-                                tx.notes.includes('RECURRING_BILL:') ||
-                                tx.notes.includes('projetada automaticamente')
-                              )) ||
-                              (tx.recurringTotal && tx.recurringTotal > 1)
-                            );
-                            if (!isRec) return null;
                             const isIncome = tx.type === 'INCOME';
 
                             return (
@@ -851,18 +860,8 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                               {tx.description}
                             </span>
                             {(() => {
+                              if (!isRecurringTransaction(tx)) return null;
                               const progress = getRecurringProgressInfo(tx);
-                              const isRec = Boolean(
-                                progress !== null ||
-                                (tx.notes && (
-                                  tx.notes.includes('RECURRING_INCOME:') ||
-                                  tx.notes.includes('RECURRING_EXPENSE:') ||
-                                  tx.notes.includes('RECURRING_BILL:') ||
-                                  tx.notes.includes('projetada automaticamente')
-                                )) ||
-                                (tx.recurringTotal && tx.recurringTotal > 1)
-                              );
-                              if (!isRec) return null;
                               const isIncome = tx.type === 'INCOME';
 
                               return (
