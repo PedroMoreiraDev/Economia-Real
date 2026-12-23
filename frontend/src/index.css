@@ -612,3 +612,297 @@ html:not(.dark) .text-slate-500 {
     box-shadow: 0 0 0 5px #1C4939, 0 0 0 14px rgba(212, 169, 79, 0.35), 0 20px 40px -5px rgba(16, 45, 37, 0.45);
   }
 }
+
+/* ==========================================================================
+   COREOGRAFIA DE SCROLL & REVELAÇÃO PROGRESSIVA (LANDING PAGE)
+   GPU-acelerada (transform, opacity, filter) com suporte a reduced-motion
+   ========================================================================== */
+@keyframes landingHeroRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes landingHeroCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.94);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes landingTabFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hero-stagger-1 {
+  animation: landingHeroRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both;
+}
+
+.hero-stagger-2 {
+  animation: landingHeroRise 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.13s both;
+}
+
+.hero-stagger-3 {
+  animation: landingHeroRise 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+}
+
+.hero-stagger-4 {
+  animation: landingHeroRise 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.31s both;
+}
+
+.hero-stagger-5 {
+  animation: landingHeroRise 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.40s both;
+}
+
+.hero-stagger-card {
+  animation: landingHeroCardIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+}
+
+.animate-landing-tab {
+  animation: landingTabFade 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.scroll-reveal {
+  opacity: 0;
+  will-change: transform, opacity, filter;
+  transition:
+    opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-reveal-up {
+  transform: translate3d(0, 38px, 0);
+  filter: blur(4px);
+}
+
+.scroll-reveal-left {
+  transform: translate3d(-46px, 14px, 0) rotate(-0.8deg);
+  filter: blur(5px);
+}
+
+.scroll-reveal-right {
+  transform: translate3d(46px, 14px, 0) rotate(0.8deg);
+  filter: blur(5px);
+}
+
+.scroll-reveal-scale-blur {
+  transform: translate3d(0, 28px, 0) scale(0.92);
+  filter: blur(8px);
+}
+
+.scroll-reveal-tilt-up {
+  transform: perspective(1100px) rotateX(10deg) translate3d(0, 44px, 0) scale(0.96);
+  transform-origin: center bottom;
+  filter: blur(4px);
+}
+
+.scroll-reveal-pop {
+  transform: translate3d(0, 22px, 0) scale(0.88);
+  transition:
+    opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.78s cubic-bezier(0.34, 1.38, 0.64, 1),
+    filter 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: perspective(1100px) rotateX(0deg) translate3d(0, 0, 0) scale(1) rotate(0deg);
+  filter: blur(0);
+}
+
+/* Linha conectora dourada animada (01 -> 02 -> 03) */
+.reveal-line-track {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.18s;
+}
+
+.is-visible .reveal-line-track {
+  transform: scaleX(1);
+}
+
+/* Cascata progressiva nas linhas da tabela comparativa */
+.reveal-table-rows tbody tr {
+  opacity: 0;
+  transform: translate3d(-18px, 0, 0);
+  transition:
+    opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-visible .reveal-table-rows tbody tr {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.is-visible .reveal-table-rows tbody tr:nth-child(1) { transition-delay: 80ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(2) { transition-delay: 145ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(3) { transition-delay: 210ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(4) { transition-delay: 275ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(5) { transition-delay: 340ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(6) { transition-delay: 405ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(7) { transition-delay: 470ms; }
+.is-visible .reveal-table-rows tbody tr:nth-child(8) { transition-delay: 535ms; }
+
+/* ==========================================================================
+   MICRO-INTERAÇÕES DE HOVER (SPOTLIGHT, TILT 3D E BRILHO METÁLICO)
+   Aplicadas via ::after (nunca sobrescrevem bg-gradient nem quebram .absolute)
+   ========================================================================== */
+.landing-spotlight,
+.landing-spotlight-dark {
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-spotlight::after,
+.landing-spotlight-dark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+  z-index: 20;
+  border-radius: inherit;
+}
+
+.landing-spotlight::after {
+  background: radial-gradient(
+    280px circle at var(--mx, -300px) var(--my, -300px),
+    rgba(28, 73, 57, 0.085),
+    transparent 65%
+  );
+}
+
+.dark .landing-spotlight::after {
+  background: radial-gradient(
+    300px circle at var(--mx, -300px) var(--my, -300px),
+    rgba(212, 169, 79, 0.14),
+    transparent 65%
+  );
+}
+
+.landing-spotlight-dark::after {
+  background: radial-gradient(
+    320px circle at var(--mx, -300px) var(--my, -300px),
+    rgba(212, 169, 79, 0.18),
+    transparent 65%
+  );
+}
+
+@media (hover: hover) {
+  .landing-spotlight:hover::after,
+  .landing-spotlight-dark:hover::after {
+    opacity: 1;
+  }
+
+  .landing-tilt-card {
+    transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+    will-change: transform;
+  }
+
+  .landing-tilt-card:hover {
+    box-shadow: 0 24px 48px -14px rgba(10, 29, 23, 0.42), 0 0 0 1px rgba(212, 169, 79, 0.35);
+  }
+}
+
+/* Feixe de brilho metálico nos CTAs principais */
+.landing-btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.landing-btn-sheen::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -135%;
+  width: 52%;
+  height: 200%;
+  background: linear-gradient(
+    115deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 85%
+  );
+  transform: skewX(-22deg);
+  transition: left 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.landing-btn-sheen:hover::after {
+  left: 155%;
+}
+
+/* Elevação tátil em cards claros da Landing Page */
+.landing-hover-lift {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.landing-hover-lift:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 18px 36px -12px rgba(16, 45, 37, 0.16);
+}
+
+.dark .landing-hover-lift:hover {
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(212, 169, 79, 0.32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-stagger-1,
+  .hero-stagger-2,
+  .hero-stagger-3,
+  .hero-stagger-4,
+  .hero-stagger-5,
+  .hero-stagger-card,
+  .animate-landing-tab {
+    animation: none !important;
+  }
+
+  .scroll-reveal,
+  .reveal-table-rows tbody tr {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .reveal-line-track {
+    transform: scaleX(1) !important;
+    transition: none !important;
+  }
+
+  .landing-tilt-card,
+  .landing-hover-lift,
+  .landing-btn-sheen::after {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .landing-spotlight::after,
+  .landing-spotlight-dark::after {
+    display: none !important;
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Mic,
   UploadCloud,
@@ -24,6 +24,12 @@ import {
 } from 'lucide-react';
 import { warmUpBackend } from '../services/authApi';
 import { trackCtaClick } from '../services/telemetryService';
+import { ScrollReveal } from './ui/ScrollReveal';
+import {
+  handleSpotlightMove,
+  handleTiltSpotlightMove,
+  handleTiltSpotlightLeave,
+} from '../utils/landingInteractions';
 
 interface LandingPageProps {
   onOpenLogin: () => void;
@@ -46,22 +52,80 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   // Estado para acordeom de FAQ
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  // Progresso de leitura e deslocamento suave para parallax dos glows da Hero
+  const [scrollProgress, setScrollProgress] = useState<number>(0);
+  const [heroScrollOffset, setHeroScrollOffset] = useState<number>(0);
+
+  useEffect(() => {
+    let rafId = 0;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const updateScroll = () => {
+      rafId = 0;
+      const y = window.scrollY || 0;
+      const doc = document.documentElement;
+      const scrollable = doc.scrollHeight - window.innerHeight;
+      setScrollProgress(scrollable > 0 ? Math.min(1, Math.max(0, y / scrollable)) : 0);
+      if (!reducedMotion) {
+        setHeroScrollOffset(Math.min(180, y * 0.18));
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateScroll);
+      }
+    };
+
+    updateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
   const toggleFaq = (index: number) => {
     setOpenFaq(openFaq === index ? null : index);
   };
 
   return (
-    <div className="space-y-20 sm:space-y-28 py-4 sm:py-6">
+    <>
+      {/* Barra fina dourada de progresso de leitura no topo (fora do space-y para não empurrar a Hero) */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-0 right-0 h-[3px] z-50 pointer-events-none bg-transparent"
+      >
+        <div
+          className="h-full bg-gradient-to-r from-[#1C4939] via-[#D4A94F] to-[#E8C872] origin-left"
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
+      </div>
+
+      <div className="space-y-20 sm:space-y-28 py-4 sm:py-6">
 
       {/* =========================================================================
           1. HERO SECTION COM ESTÉTICA FINTECH MODERNA DE FINANÇAS PESSOAIS
           ========================================================================= */}
       <section className="relative overflow-hidden pt-2 pb-6 sm:py-8">
         
-        {/* Glows atmosféricos sutis (Verde Escuro, Verde Esmeralda, Dourado) */}
-        <div className="absolute top-12 left-10 w-96 h-96 bg-[#1C4939]/12 rounded-full blur-3xl -z-10 pointer-events-none" />
-        <div className="absolute top-20 right-10 w-96 h-96 bg-[#D4A94F]/15 rounded-full blur-3xl -z-10 pointer-events-none" />
-        <div className="absolute bottom-10 left-1/3 w-80 h-80 bg-[#102D25]/10 rounded-full blur-3xl -z-10 pointer-events-none" />
+        {/* Glows atmosféricos sutis com parallax suave ao rolar */}
+        <div
+          className="absolute top-12 left-10 w-96 h-96 bg-[#1C4939]/12 rounded-full blur-3xl -z-10 pointer-events-none"
+          style={{ transform: `translate3d(0, ${heroScrollOffset}px, 0)` }}
+        />
+        <div
+          className="absolute top-20 right-10 w-96 h-96 bg-[#D4A94F]/15 rounded-full blur-3xl -z-10 pointer-events-none"
+          style={{ transform: `translate3d(0, ${-heroScrollOffset * 0.7}px, 0)` }}
+        />
+        <div
+          className="absolute bottom-10 left-1/3 w-80 h-80 bg-[#102D25]/10 rounded-full blur-3xl -z-10 pointer-events-none"
+          style={{ transform: `translate3d(0, ${heroScrollOffset * 0.5}px, 0)` }}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
           
@@ -69,13 +133,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
             
             {/* Tag / Badge Prestige Fintech */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-extrabold shadow-sm uppercase tracking-wider">
+            <div className="hero-stagger-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-extrabold shadow-sm uppercase tracking-wider">
               <Sparkles className="h-4 w-4 text-[#D4A94F]" />
               <span>Gestão Financeira Inteligente • Sem Planilhas</span>
             </div>
 
             {/* Título Principal com Destaques Institucionais */}
-            <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight leading-[1.12]">
+            <h1 className="hero-stagger-2 text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight leading-[1.12]">
               Controle suas finanças sem o sofrimento de{' '}
               <span className="text-[#1C4939] dark:text-[#D4A94F] underline decoration-[#D4A94F] decoration-2 underline-offset-8">
                 anotar tudo na mão
@@ -83,7 +147,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h1>
 
             {/* Subtítulo Persuasivo */}
-            <p className="text-base sm:text-lg font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed max-w-2xl mx-auto lg:mx-0">
+            <p className="hero-stagger-3 text-base sm:text-lg font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed max-w-2xl mx-auto lg:mx-0">
               Fale no microfone ou suba a fatura do seu banco. A I.A categoriza tudo em segundos, define seus limites ideais e{' '}
               <span className="text-[#102D25] dark:text-[#D4A94F] bg-[#D4A94F]/25 dark:bg-[#16382E] px-2 py-0.5 rounded-lg font-extrabold border border-[#D4A94F]/50">
                 te avisa antes de você estourar o orçamento
@@ -91,7 +155,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </p>
 
             {/* Botões de Ação Imediata */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
+            <div className="hero-stagger-4 pt-2 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
               <button
                 onClick={() => {
                   trackCtaClick('hero_register_btn', 'landing_hero');
@@ -99,11 +163,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }}
                 onMouseEnter={warmUpBackend}
                 onTouchStart={warmUpBackend}
-                className="btn-duo btn-duo-green w-full sm:w-auto text-base sm:text-lg px-8 py-4 flex items-center justify-center gap-3 shadow-lg"
+                className="group btn-duo btn-duo-green landing-btn-sheen w-full sm:w-auto text-base sm:text-lg px-8 py-4 flex items-center justify-center gap-3 shadow-lg"
               >
-                <Zap className="h-5 w-5 text-[#D4A94F] stroke-[2.5]" />
+                <Zap className="h-5 w-5 text-[#D4A94F] stroke-[2.5] transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-12" />
                 <span>Criar Conta Grátis Agora</span>
-                <ArrowRight className="h-5 w-5 stroke-[2.5]" />
+                <ArrowRight className="h-5 w-5 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-1.5" />
               </button>
 
               <button
@@ -113,36 +177,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }}
                 onMouseEnter={warmUpBackend}
                 onTouchStart={warmUpBackend}
-                className="btn-duo btn-duo-white w-full sm:w-auto text-base px-6 py-4 flex items-center justify-center gap-2"
+                className="btn-duo btn-duo-white w-full sm:w-auto text-base px-6 py-4 flex items-center justify-center gap-2 hover:shadow-md"
               >
                 Já tenho conta cadastrada
               </button>
             </div>
 
             {/* Micro-provas de Confiança com Selos Sóbrios */}
-            <div className="pt-3 flex flex-wrap items-center justify-center lg:justify-start gap-y-2 gap-x-4 text-xs font-bold">
-              <span className="flex items-center gap-1.5 text-[#1C4939] dark:text-[#78C6A3] bg-[#E6EFEA] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#1C4939]/25 dark:border-[#2B6B54]">
-                <CheckCircle2 className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5]" />
+            <div className="hero-stagger-5 pt-3 flex flex-wrap items-center justify-center lg:justify-start gap-y-2 gap-x-4 text-xs font-bold">
+              <span className="group flex items-center gap-1.5 text-[#1C4939] dark:text-[#78C6A3] bg-[#E6EFEA] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#1C4939]/25 dark:border-[#2B6B54] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-default">
+                <CheckCircle2 className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5] transition-transform duration-200 group-hover:scale-110" />
                 100% Gratuito
               </span>
-              <span className="flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#F7EFE0] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D4A94F]/45">
-                <Lock className="h-4 w-4 text-[#9A7220] dark:text-[#D4A94F] stroke-[2.5]" />
+              <span className="group flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#F7EFE0] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D4A94F]/45 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-default">
+                <Lock className="h-4 w-4 text-[#9A7220] dark:text-[#D4A94F] stroke-[2.5] transition-transform duration-200 group-hover:scale-110" />
                 Dados Criptografados no Banco
               </span>
-              <span className="flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#FAF8F4] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D5CFC0] dark:border-[#285C49]">
-                <CheckCircle2 className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5]" />
+              <span className="group flex items-center gap-1.5 text-[#102D25] dark:text-[#E8E4D9] bg-[#FAF8F4] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#D5CFC0] dark:border-[#285C49] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-default">
+                <CheckCircle2 className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5] transition-transform duration-200 group-hover:scale-110" />
                 Sem conectar senha bancária
               </span>
-              <span className="flex items-center gap-1.5 text-[#1C4939] dark:text-[#78C6A3] bg-[#E6EFEA] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#1C4939]/25 dark:border-[#2B6B54]">
-                <ShieldCheck className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5]" />
+              <span className="group flex items-center gap-1.5 text-[#1C4939] dark:text-[#78C6A3] bg-[#E6EFEA] dark:bg-[#16382E] px-3 py-1 rounded-full border border-[#1C4939]/25 dark:border-[#2B6B54] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm cursor-default">
+                <ShieldCheck className="h-4 w-4 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5] transition-transform duration-200 group-hover:scale-110" />
                 Privacidade Blindada: Nem Nós Vemos Seus Gastos
               </span>
             </div>
           </div>
 
           {/* Lado Direito: Simulador com Moldura Verde Escuro (#102D25) & Dourado (#D4A94F) */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl p-5 sm:p-6 bg-gradient-to-b from-[#102D25] via-[#0E2820] to-[#0A1D17] border border-[#285E4B] shadow-2xl text-[#E8E4D9] relative overflow-hidden">
+          <div className="lg:col-span-5 hero-stagger-card">
+            <div
+              onMouseMove={(e) => handleTiltSpotlightMove(e, 3.8)}
+              onMouseLeave={handleTiltSpotlightLeave}
+              className="rounded-2xl p-5 sm:p-6 bg-gradient-to-b from-[#102D25] via-[#0E2820] to-[#0A1D17] border border-[#285E4B] shadow-2xl text-[#E8E4D9] relative overflow-hidden landing-spotlight-dark landing-tilt-card"
+            >
               
               {/* Efeito Glow Interno */}
               <div className="absolute -top-12 -right-12 w-48 h-48 bg-[#D4A94F]/15 rounded-full blur-2xl pointer-events-none" />
@@ -207,7 +275,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 
                 {/* 1. MOCKUP DE VOZ COM IA */}
                 {activeHeroTab === 'voice' && (
-                  <div className="space-y-4">
+                  <div key="tab-voice" className="space-y-4 animate-landing-tab">
                     <div className="p-3.5 rounded-xl bg-[#16382E] border border-[#285E4B] space-y-2">
                       <div className="flex items-center justify-between text-xs font-bold text-[#D4A94F]">
                         <span className="flex items-center gap-1.5">
@@ -247,7 +315,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* 2. MOCKUP DE FATURA COM IA */}
                 {activeHeroTab === 'statement' && (
-                  <div className="space-y-3">
+                  <div key="tab-statement" className="space-y-3 animate-landing-tab">
                     <div className="p-4 rounded-xl bg-[#16382E] border border-[#285E4B] space-y-2 text-center">
                       <UploadCloud className="h-8 w-8 text-[#D4A94F] mx-auto" />
                       <div>
@@ -276,7 +344,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* 3. MOCKUP DE METAS COM ALERTA PREVENTIVO */}
                 {activeHeroTab === 'goals' && (
-                  <div className="space-y-3">
+                  <div key="tab-goals" className="space-y-3 animate-landing-tab">
                     <div className="p-3.5 rounded-xl bg-[#16382E] border border-[#D4A94F]/50 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-extrabold text-[#D4A94F] flex items-center gap-1.5">
@@ -318,9 +386,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }}
                   onMouseEnter={warmUpBackend}
                   onTouchStart={warmUpBackend}
-                  className="w-full btn-duo btn-duo-yellow text-xs sm:text-sm py-3 flex items-center justify-center gap-2"
+                  className="group w-full btn-duo btn-duo-yellow landing-btn-sheen text-xs sm:text-sm py-3 flex items-center justify-center gap-2"
                 >
-                  <Sparkles className="h-4 w-4 text-[#102D25]" />
+                  <Sparkles className="h-4 w-4 text-[#102D25] transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
                   <span>Experimentar Gratuitamente Agora</span>
                 </button>
               </div>
@@ -335,25 +403,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           2. A DOR VS A SOLUÇÃO: BLOCOS EXECUTIVOS
           ========================================================================= */}
       <section className="space-y-8">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#1C4939]/12 dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/25 dark:border-[#D4A94F]/30 text-xs font-bold uppercase tracking-wider">
-            Diagnóstico de Gestão
+        <ScrollReveal variant="up">
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#1C4939]/12 dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/25 dark:border-[#D4A94F]/30 text-xs font-bold uppercase tracking-wider">
+              Diagnóstico de Gestão
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+              Por que 9 em cada 10 pessoas desistem de controlar os gastos?
+            </h2>
+            <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
+              O problema não é sua força de vontade. É o atrito absurdo das ferramentas convencionais.
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
-            Por que 9 em cada 10 pessoas desistem de controlar os gastos?
-          </h2>
-          <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
-            O problema não é sua força de vontade. É o atrito absurdo das ferramentas convencionais.
-          </p>
-        </div>
+        </ScrollReveal>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           
           {/* Card 1: Planilhas (A Dor) */}
-          <div className="card-duo p-6 sm:p-7 space-y-4 flex flex-col justify-between">
+          <ScrollReveal variant="tilt-up" delayMs={0} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group card-duo landing-spotlight landing-hover-lift hover:border-rose-300 dark:hover:border-rose-700/70 p-6 sm:p-7 space-y-4 flex flex-col justify-between h-full"
+          >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <div className="h-12 w-12 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center justify-center text-[#B93838] dark:text-rose-400">
+                <div className="h-12 w-12 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center justify-center text-[#B93838] dark:text-rose-400 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
                   <FileSpreadsheet className="h-6 w-6 stroke-[2.2]" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-[#B93838] dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 text-xs font-bold uppercase tracking-wider">
@@ -372,12 +446,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>A maioria abandona logo nas primeiras semanas</span>
             </div>
           </div>
+          </ScrollReveal>
 
           {/* Card 2: Outros Apps (A Frustração) */}
-          <div className="card-duo p-6 sm:p-7 space-y-4 flex flex-col justify-between">
+          <ScrollReveal variant="tilt-up" delayMs={130} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group card-duo landing-spotlight landing-hover-lift hover:border-[#D4A94F]/70 p-6 sm:p-7 space-y-4 flex flex-col justify-between h-full"
+          >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <div className="h-12 w-12 rounded-xl bg-[#F7EFE0] dark:bg-[#16382E] border border-[#D4A94F]/40 flex items-center justify-center text-[#9A7220] dark:text-[#D4A94F]">
+                <div className="h-12 w-12 rounded-xl bg-[#F7EFE0] dark:bg-[#16382E] border border-[#D4A94F]/40 flex items-center justify-center text-[#9A7220] dark:text-[#D4A94F] transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
                   <Sliders className="h-6 w-6 stroke-[2.2]" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold uppercase tracking-wider">
@@ -396,12 +475,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>Planos pagos & erros contábeis</span>
             </div>
           </div>
+          </ScrollReveal>
 
           {/* Card 3: Economia Real com I.A (Destaque Institucional #102D25 + #1C4939 + #D4A94F) */}
-          <div className="rounded-2xl p-6 sm:p-7 space-y-4 border border-[#D4A94F]/60 bg-gradient-to-b from-[#102D25] to-[#1C4939] text-[#E8E4D9] shadow-duo-lg md:-translate-y-2 hover:-translate-y-3 transition-all flex flex-col justify-between relative overflow-hidden">
+          <ScrollReveal variant="scale-blur" delayMs={260} className="h-full">
+          <div
+            onMouseMove={(e) => handleTiltSpotlightMove(e, 4.2)}
+            onMouseLeave={handleTiltSpotlightLeave}
+            className="group rounded-2xl p-6 sm:p-7 space-y-4 border border-[#D4A94F]/60 hover:border-[#D4A94F] bg-gradient-to-b from-[#102D25] to-[#1C4939] text-[#E8E4D9] shadow-duo-lg md:-translate-y-2 flex flex-col justify-between relative overflow-hidden h-full landing-spotlight-dark landing-tilt-card"
+          >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <div className="h-12 w-12 rounded-xl bg-[#D4A94F]/15 border border-[#D4A94F]/40 flex items-center justify-center text-[#D4A94F]">
+                <div className="h-12 w-12 rounded-xl bg-[#D4A94F]/15 border border-[#D4A94F]/40 flex items-center justify-center text-[#D4A94F] transition-transform duration-300 group-hover:scale-110 group-hover:rotate-6">
                   <Zap className="h-6 w-6 stroke-[2.3]" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4A94F] text-[#102D25] text-xs font-extrabold uppercase tracking-wider shadow-xs">
@@ -421,6 +506,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>100% Gratuito & Lançamento em 2 segundos</span>
             </div>
           </div>
+          </ScrollReveal>
 
         </div>
       </section>
@@ -429,24 +515,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           3. OS 4 PILARES TECNOLÓGICOS COM ESTÉTICA FINTECH
           ========================================================================= */}
       <section className="space-y-12">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold uppercase tracking-wider">
-            Arquitetura da Plataforma
+        <ScrollReveal variant="up">
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold uppercase tracking-wider">
+              Arquitetura da Plataforma
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+              A inteligência artificial trabalhando pelo seu patrimônio
+            </h2>
+            <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
+              Feito sob medida para quem não quer perder tempo e exige saber exatamente para onde vai cada centavo.
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
-            A inteligência artificial trabalhando pelo seu patrimônio
-          </h2>
-          <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
-            Feito sob medida para quem não quer perder tempo e exige saber exatamente para onde vai cada centavo.
-          </p>
-        </div>
+        </ScrollReveal>
 
         <div className="space-y-8">
           
           {/* Card 1: Lançamento por Voz */}
-          <div className="card-duo p-6 sm:p-8">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="card-duo landing-spotlight hover:border-[#1C4939]/40 dark:hover:border-[#D4A94F]/45 p-6 sm:p-8 overflow-hidden"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-7 space-y-4">
+              <ScrollReveal variant="left" className="lg:col-span-7 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/30 text-xs font-bold">
                   <Mic className="h-4 w-4" />
                   Lançamento por Voz Nativo
@@ -458,22 +549,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Basta apertar o microfone e falar naturalmente: <strong className="text-[#102D25] dark:text-[#D4A94F] bg-[#F7EFE0] dark:bg-[#16382E] px-1.5 py-0.5 rounded border border-[#D4A94F]/40">"Almoço 45 reais no débito"</strong> ou <strong className="text-[#102D25] dark:text-[#D4A94F] bg-[#F7EFE0] dark:bg-[#16382E] px-1.5 py-0.5 rounded border border-[#D4A94F]/40">"Farmácia 89,90 parcelado em 2x"</strong>.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Reconhecimento de voz em tempo real no navegador do PC ou no celular
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Identifica categoria, valor numérico exato, data e conta correspondente
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Nunca mais gaste 2 minutos preenchendo formulários para um cafezinho
                   </li>
                 </ul>
-              </div>
+              </ScrollReveal>
 
-              <div className="lg:col-span-5 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-3">
+              <ScrollReveal variant="scale-blur" delayMs={150} className="lg:col-span-5">
+              <div
+                onMouseMove={(e) => handleTiltSpotlightMove(e, 4.5)}
+                onMouseLeave={handleTiltSpotlightLeave}
+                className="bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] hover:border-[#D4A94F]/60 text-[#E8E4D9] shadow-xl space-y-3 landing-spotlight-dark landing-tilt-card"
+              >
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-xl bg-[#D4A94F] text-[#102D25] flex items-center justify-center shadow-sm">
                     <Volume2 className="h-5 w-5" />
@@ -501,14 +597,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <Check className="h-3.5 w-3.5 stroke-[3]" /> Registrado com precisão em 1.2 segundos
                 </div>
               </div>
+              </ScrollReveal>
             </div>
           </div>
 
           {/* Card 2: Importação de Fatura e Extrato */}
-          <div className="card-duo p-6 sm:p-8">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="card-duo landing-spotlight hover:border-[#1C4939]/40 dark:hover:border-[#D4A94F]/45 p-6 sm:p-8 overflow-hidden"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               
-              <div className="lg:col-span-5 order-2 lg:order-1 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-4">
+              <ScrollReveal variant="scale-blur" delayMs={150} className="lg:col-span-5 order-2 lg:order-1">
+              <div
+                onMouseMove={(e) => handleTiltSpotlightMove(e, 4.5)}
+                onMouseLeave={handleTiltSpotlightLeave}
+                className="bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] hover:border-[#D4A94F]/60 text-[#E8E4D9] shadow-xl space-y-4 landing-spotlight-dark landing-tilt-card"
+              >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5">
                     <span className="px-2 py-1 rounded-lg bg-[#1C4939] text-[#E8E4D9] border border-[#2B6B54] font-extrabold text-xs">
@@ -542,8 +647,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Zero risco: Você nunca insere senhas do banco.
                 </p>
               </div>
+              </ScrollReveal>
 
-              <div className="lg:col-span-7 order-1 lg:order-2 space-y-4">
+              <ScrollReveal variant="right" className="lg:col-span-7 order-1 lg:order-2 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C4939] text-[#E8E4D9] text-xs font-bold">
                   <UploadCloud className="h-4 w-4" />
                   Importação Instantânea de Extrato
@@ -555,28 +661,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Não quer registrar gasto por gasto todo dia? No final do mês, baixe o extrato ou fatura do seu aplicativo bancário e arraste para o Economia Real.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Reconhece automaticamente iFood, Uber, Netflix, Mercados, Farmácias e Postos
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     <strong className="text-[#102D25] dark:text-[#E8E4D9]">Sem dupla contagem:</strong> Projeta parcelas futuras (X/Y) e alterna entre <em>Venc. da Fatura</em> ou <em>Data do Gasto</em>
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Aprende com as suas correções para as próximas faturas
                   </li>
                 </ul>
-              </div>
+              </ScrollReveal>
 
             </div>
           </div>
 
           {/* Card 3: Metas Proporcionais com Travas */}
-          <div className="card-duo p-6 sm:p-8">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="card-duo landing-spotlight hover:border-[#1C4939]/40 dark:hover:border-[#D4A94F]/45 p-6 sm:p-8 overflow-hidden"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-7 space-y-4">
+              <ScrollReveal variant="left" className="lg:col-span-7 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4A94F] text-[#102D25] text-xs font-extrabold">
                   <PieChart className="h-4 w-4" />
                   Planejamento Inteligente com I.A
@@ -588,22 +697,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Defina o limite máximo que você pode gastar no mês (ex: R$ 4.000,00). A I.A calcula a divisão ideal por categoria. Se você tem custos fixos, trave a categoria e o sistema recalcula o restante.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     <strong className="text-[#102D25] dark:text-[#E8E4D9]">Travas Individuais:</strong> Aluguel fixo em R$ 1.800? Trave Moradia e a I.A reequilibra o restante proporcionalmente.
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Garante que a soma nunca ultrapasse 1 único centavo do teto estipulado
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Sugestões baseadas nas proporções saudáveis de gestão financeira (50-30-20)
                   </li>
                 </ul>
-              </div>
+              </ScrollReveal>
 
-              <div className="lg:col-span-5 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-3">
+              <ScrollReveal variant="scale-blur" delayMs={150} className="lg:col-span-5">
+              <div
+                onMouseMove={(e) => handleTiltSpotlightMove(e, 4.5)}
+                onMouseLeave={handleTiltSpotlightLeave}
+                className="bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] hover:border-[#D4A94F]/60 text-[#E8E4D9] shadow-xl space-y-3 landing-spotlight-dark landing-tilt-card"
+              >
                 <div className="flex items-center justify-between pb-2 border-b border-[#214E3E]">
                   <span className="text-xs font-bold text-[#D4A94F] uppercase">Teto Mensal Definido</span>
                   <span className="text-base font-extrabold text-[#E8E4D9] font-numeric">R$ 4.000,00</span>
@@ -628,14 +742,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Recálculo automático mantendo 100% da sua meta.
                 </p>
               </div>
+              </ScrollReveal>
             </div>
           </div>
 
           {/* Card 4: Alerta Preventivo de Limite & Ritmo de Gastos */}
-          <div className="card-duo p-6 sm:p-8">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="card-duo landing-spotlight hover:border-[#1C4939]/40 dark:hover:border-[#D4A94F]/45 p-6 sm:p-8 overflow-hidden"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               
-              <div className="lg:col-span-5 order-2 lg:order-1 bg-[#102D25] p-6 rounded-2xl border border-[#D4A94F]/40 text-[#E8E4D9] shadow-xl space-y-3">
+              <ScrollReveal variant="scale-blur" delayMs={150} className="lg:col-span-5 order-2 lg:order-1">
+              <div
+                onMouseMove={(e) => handleTiltSpotlightMove(e, 4.5)}
+                onMouseLeave={handleTiltSpotlightLeave}
+                className="bg-[#102D25] p-6 rounded-2xl border border-[#D4A94F]/40 hover:border-[#D4A94F]/75 text-[#E8E4D9] shadow-xl space-y-3 landing-spotlight-dark landing-tilt-card"
+              >
                 <div className="p-3.5 bg-[#0A1D17] rounded-xl border border-[#D4A94F]/40 space-y-2">
                   <div className="flex items-center justify-between text-xs font-bold">
                     <span className="flex items-center gap-1.5 text-[#D4A94F]">
@@ -654,8 +777,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                 </div>
               </div>
+              </ScrollReveal>
 
-              <div className="lg:col-span-7 order-1 lg:order-2 space-y-4">
+              <ScrollReveal variant="right" className="lg:col-span-7 order-1 lg:order-2 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold">
                   <AlertTriangle className="h-4 w-4" />
                   Alerta Preventivo & Ritmo de Consumo
@@ -667,28 +791,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Saber que gastou demais depois que a fatura fechou não ajuda. O Economia Real monitora automaticamente o seu ritmo diário (Burn Rate) e avisa antes de você ultrapassar seus tetos.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Alertas automáticos de atenção e limite estourado em cada categoria
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Projeção de fim de mês baseada no seu gasto diário médio e no dia atual
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     Tranquilidade para manter a economia mensal intacta
                   </li>
                 </ul>
-              </div>
+              </ScrollReveal>
 
             </div>
           </div>
 
           {/* Card 5: Detetive de Economia, Simulador "E se...?", Cofres & Mês em Revista */}
-          <div className="card-duo p-6 sm:p-8">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="card-duo landing-spotlight hover:border-[#1C4939]/40 dark:hover:border-[#D4A94F]/45 p-6 sm:p-8 overflow-hidden"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-7 space-y-4">
+              <ScrollReveal variant="left" className="lg:col-span-7 space-y-4">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold">
                   <TrendingUp className="h-4 w-4" />
                   Auditoria, Simuladores & Patrimônio
@@ -700,22 +827,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Além de organizar o mês, o app encontra gastos invisíveis, projeta sua liberdade financeira em juros compostos e acompanha seus objetivos de patrimônio.
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm font-semibold text-[#355248] dark:text-[#B8C7C0]">
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     <strong className="text-[#102D25] dark:text-[#E8E4D9]">Detetive de Economia:</strong> Identifica excesso de delivery, assinaturas e micro-gastos e simula quanto sobra no seu bolso ao cortar
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     <strong className="text-[#102D25] dark:text-[#E8E4D9]">Simulador "E se...?" & Cofres de Metas:</strong> Projete 1 a 30 anos em juros compostos e acompanhe sua Reserva de Emergência
                   </li>
-                  <li className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0">✓</div>
+                  <li className="group/item flex items-center gap-2.5 transition-transform duration-200 hover:translate-x-1">
+                    <div className="w-5 h-5 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/item:scale-110">✓</div>
                     <strong className="text-[#102D25] dark:text-[#E8E4D9]">Seu Mês em Revista:</strong> Retrospectiva mensal com nota financeira, arquétipo, pódio de categorias e Modo Privacidade
                   </li>
                 </ul>
-              </div>
+              </ScrollReveal>
 
-              <div className="lg:col-span-5 bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] text-[#E8E4D9] shadow-xl space-y-3">
+              <ScrollReveal variant="scale-blur" delayMs={150} className="lg:col-span-5">
+              <div
+                onMouseMove={(e) => handleTiltSpotlightMove(e, 4.5)}
+                onMouseLeave={handleTiltSpotlightLeave}
+                className="bg-[#102D25] p-6 rounded-2xl border border-[#285E4B] hover:border-[#D4A94F]/60 text-[#E8E4D9] shadow-xl space-y-3 landing-spotlight-dark landing-tilt-card"
+              >
                 <div className="p-3 rounded-xl bg-[#0A1D17] border border-[#D4A94F]/40 flex items-center justify-between text-xs">
                   <div>
                     <p className="text-[10px] font-extrabold uppercase text-[#D4A94F]">Detetive • Sobra Real</p>
@@ -741,6 +873,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span className="px-2 py-0.5 rounded bg-[#D4A94F] text-[#102D25] font-extrabold">Nota A+</span>
                 </div>
               </div>
+              </ScrollReveal>
             </div>
           </div>
 
@@ -751,21 +884,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           4. TABELA COMPARATIVA EXECUTIVA
           ========================================================================= */}
       <section className="space-y-8">
-        <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/25 dark:border-[#D4A94F]/30 text-xs font-bold uppercase tracking-wider">
-            Comparativo Transparente
+        <ScrollReveal variant="up">
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] border border-[#1C4939]/25 dark:border-[#D4A94F]/30 text-xs font-bold uppercase tracking-wider">
+              Comparativo Transparente
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+              Por que o Economia Real é diferente de tudo o que você já usou?
+            </h2>
+            <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
+              Compare lado a lado e entenda por que a nossa abordagem traz resultados reais.
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
-            Por que o Economia Real é diferente de tudo o que você já usou?
-          </h2>
-          <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
-            Compare lado a lado e entenda por que a nossa abordagem traz resultados reais.
-          </p>
-        </div>
+        </ScrollReveal>
 
+        <ScrollReveal variant="tilt-up" delayMs={80}>
         <div className="card-duo overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
+            <table className="w-full text-left text-xs sm:text-sm reveal-table-rows">
               <thead>
                 <tr className="bg-[#102D25] text-[#E8E4D9] border-b border-[#214E3E]">
                   <th className="p-4 sm:p-5 font-extrabold text-[#E8E4D9]">Recurso / Diferencial</th>
@@ -884,29 +1020,42 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </table>
           </div>
         </div>
+        </ScrollReveal>
       </section>
 
       {/* =========================================================================
           5. COMO FUNCIONA: 3 PASSOS EXECUTIVOS
           ========================================================================= */}
       <section className="space-y-8">
-        <div className="text-center max-w-2xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold uppercase tracking-wider">
-            Simplicidade Total
+        <ScrollReveal variant="up">
+          <div className="text-center max-w-2xl mx-auto space-y-3">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 text-xs font-bold uppercase tracking-wider">
+              Simplicidade Total
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+              Comece em menos de 1 minuto
+            </h2>
+            <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
+              Sem burocracias. Você cria sua conta e já começa a economizar hoje.
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
-            Comece em menos de 1 minuto
-          </h2>
-          <p className="text-[#355248] dark:text-[#B8C7C0] text-sm sm:text-base font-medium">
-            Sem burocracias. Você cria sua conta e já começa a economizar hoje.
-          </p>
-        </div>
+        </ScrollReveal>
 
+        <ScrollReveal variant="up" delayMs={60}>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
+          {/* Linha conectora dourada animada entre os passos (desktop) */}
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute top-12 left-[14%] right-[14%] h-[2px] bg-gradient-to-r from-[#1C4939]/40 via-[#D4A94F] to-[#D4A94F]/40 reveal-line-track pointer-events-none z-0"
+          />
           
           {/* Passo 1 */}
-          <div className="card-duo p-6 space-y-3.5 text-center sm:text-left">
-            <div className="h-12 w-12 rounded-xl bg-[#102D25] border border-[#D4A94F]/40 text-[#D4A94F] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric">
+          <ScrollReveal variant="pop" delayMs={60} className="relative z-10 h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group card-duo landing-spotlight landing-hover-lift hover:border-[#1C4939]/50 dark:hover:border-[#D4A94F]/55 p-6 space-y-3.5 text-center sm:text-left h-full"
+          >
+            <div className="h-12 w-12 rounded-xl bg-[#102D25] border border-[#D4A94F]/40 text-[#D4A94F] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
               01
             </div>
             <h3 className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Crie sua Conta Grátis</h3>
@@ -914,10 +1063,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Informe apenas seu nome e e-mail. Não pedimos cartão de crédito, CPF ou senhas bancárias.
             </p>
           </div>
+          </ScrollReveal>
 
           {/* Passo 2 */}
-          <div className="card-duo p-6 space-y-3.5 text-center sm:text-left">
-            <div className="h-12 w-12 rounded-xl bg-[#1C4939] border border-[#102D25] text-[#E8E4D9] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric">
+          <ScrollReveal variant="pop" delayMs={210} className="relative z-10 h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group card-duo landing-spotlight landing-hover-lift hover:border-[#1C4939]/50 dark:hover:border-[#D4A94F]/55 p-6 space-y-3.5 text-center sm:text-left h-full"
+          >
+            <div className="h-12 w-12 rounded-xl bg-[#1C4939] border border-[#102D25] text-[#E8E4D9] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
               02
             </div>
             <h3 className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Lance com Voz ou Fatura</h3>
@@ -925,10 +1079,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Fale o que gastou no microfone em segundos ou arraste a fatura do seu banco. A I.A categoriza tudo.
             </p>
           </div>
+          </ScrollReveal>
 
           {/* Passo 3 */}
-          <div className="card-duo p-6 space-y-3.5 text-center sm:text-left">
-            <div className="h-12 w-12 rounded-xl bg-[#D4A94F] border border-[#B88B32] text-[#102D25] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric">
+          <ScrollReveal variant="pop" delayMs={360} className="relative z-10 h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group card-duo landing-spotlight landing-hover-lift hover:border-[#D4A94F]/70 p-6 space-y-3.5 text-center sm:text-left h-full"
+          >
+            <div className="h-12 w-12 rounded-xl bg-[#D4A94F] border border-[#B88B32] text-[#102D25] font-extrabold text-xl flex items-center justify-center shadow-xs mx-auto sm:mx-0 font-numeric transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
               03
             </div>
             <h3 className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Acompanhe e Economize</h3>
@@ -936,13 +1095,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Receba avisos antes de ultrapassar suas metas e tome decisões inteligentes para multiplicar seu patrimônio.
             </p>
           </div>
+          </ScrollReveal>
 
         </div>
+        </ScrollReveal>
       </section>
 
       {/* =========================================================================
           6. SEÇÃO DE PRIVACIDADE BLINDADA & CRIPTOGRAFIA EM REPOUSO (ZERO-ESPIONAGEM)
           ========================================================================= */}
+      <ScrollReveal variant="scale-blur">
       <section className="rounded-3xl p-6 sm:p-10 bg-gradient-to-br from-[#102D25] via-[#143B30] to-[#1C4939] border-2 border-[#D4A94F]/40 shadow-2xl text-[#E8E4D9] relative overflow-hidden space-y-8">
         
         <div className="absolute top-0 right-0 w-96 h-96 bg-[#D4A94F]/10 rounded-full blur-3xl pointer-events-none" />
@@ -965,8 +1127,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Grade de 4 Pilares Inegociáveis de Privacidade */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 relative z-10">
           
-          <div className="p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs">
+          <ScrollReveal variant="tilt-up" delayMs={80} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 hover:border-[#D4A94F]/75 space-y-3 h-full transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl landing-spotlight-dark"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
               <Lock className="w-5 h-5 stroke-[2.3]" />
             </div>
             <h3 className="text-sm font-black text-white">Dados Criptografados no Banco</h3>
@@ -974,9 +1140,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               No banco de dados, compras como "Farmácia", "Aluguel" ou nomes de lojas viram códigos cifrados indecifráveis. Nem os administradores conseguem ler seu extrato.
             </p>
           </div>
+          </ScrollReveal>
 
-          <div className="p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs">
+          <ScrollReveal variant="tilt-up" delayMs={180} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 hover:border-[#D4A94F]/75 space-y-3 h-full transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl landing-spotlight-dark"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
               <ShieldCheck className="w-5 h-5 stroke-[2.3]" />
             </div>
             <h3 className="text-sm font-black text-white">Zero Venda de Dados</h3>
@@ -984,9 +1155,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Diferente de grandes instituições, seu histórico de compras nunca é vendido ou compartilhado com bancos, birôs de crédito ou anunciantes.
             </p>
           </div>
+          </ScrollReveal>
 
-          <div className="p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs">
+          <ScrollReveal variant="tilt-up" delayMs={280} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 hover:border-[#D4A94F]/75 space-y-3 h-full transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl landing-spotlight-dark"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
               <Sparkles className="w-5 h-5 stroke-[2.3]" />
             </div>
             <h3 className="text-sm font-black text-white">I.A Segura e Confidencial</h3>
@@ -994,9 +1170,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               O processamento de voz e faturas é seguro e transitório. Seus dados não são utilizados para treinar modelos públicos de inteligência artificial.
             </p>
           </div>
+          </ScrollReveal>
 
-          <div className="p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs">
+          <ScrollReveal variant="tilt-up" delayMs={380} className="h-full">
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group p-5 rounded-2xl bg-[#0E2820]/90 border border-[#D4A94F]/30 hover:border-[#D4A94F]/75 space-y-3 h-full transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl landing-spotlight-dark"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#1C4939] text-[#D4A94F] flex items-center justify-center border border-[#D4A94F]/30 shadow-xs transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
               <FileText className="w-5 h-5 stroke-[2.3]" />
             </div>
             <h3 className="text-sm font-black text-white">Direito ao Esquecimento</h3>
@@ -1004,26 +1185,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Conformidade total com a LGPD. Se você decidir encerrar sua conta, todas as transações, extratos e chaves são eliminados em definitivo dos servidores.
             </p>
           </div>
+          </ScrollReveal>
 
         </div>
 
       </section>
+      </ScrollReveal>
 
       {/* =========================================================================
           7. PERGUNTAS FREQUENTES (FAQ)
           ========================================================================= */}
       <section className="space-y-8 max-w-3xl mx-auto">
-        <div className="text-center space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EFECE3] dark:bg-[#16382E] text-[#102D25] dark:text-[#D4A94F] border border-[#D5CFC0] dark:border-[#214E3E] text-xs font-bold uppercase tracking-wider">
-            Tire Suas Dúvidas
+        <ScrollReveal variant="up">
+          <div className="text-center space-y-3">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EFECE3] dark:bg-[#16382E] text-[#102D25] dark:text-[#D4A94F] border border-[#D5CFC0] dark:border-[#214E3E] text-xs font-bold uppercase tracking-wider">
+              Tire Suas Dúvidas
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
+              Perguntas Frequentes
+            </h2>
+            <p className="text-[#526B61] dark:text-[#9AB3A8] text-sm font-medium">
+              Tudo o que você precisa saber para começar com total segurança.
+            </p>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
-            Perguntas Frequentes
-          </h2>
-          <p className="text-[#526B61] dark:text-[#9AB3A8] text-sm font-medium">
-            Tudo o que você precisa saber para começar com total segurança.
-          </p>
-        </div>
+        </ScrollReveal>
 
         <div className="space-y-3">
           {[
@@ -1052,26 +1237,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               answer: 'Ao definir seu teto mensal ou metas por categoria, a plataforma monitora automaticamente o seu ritmo de consumo diário (Burn Rate) e acende alertas visuais de atenção antes de você estourar o limite, mostrando exatamente quantos reais ainda restam no período.'
             }
           ].map((faq, idx) => (
-            <div key={idx} className="card-duo overflow-hidden border-l-4 border-l-[#1C4939] dark:border-l-[#D4A94F]">
-              <button
-                type="button"
-                aria-expanded={openFaq === idx}
-                onClick={() => toggleFaq(idx)}
-                className="w-full p-5 text-left font-extrabold text-[#102D25] dark:text-[#E8E4D9] flex items-center justify-between gap-4 hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/50 transition-colors"
-              >
-                <span className="text-sm sm:text-base">{faq.question}</span>
-                <ChevronDown
-                  className={`h-5 w-5 text-[#1C4939] dark:text-[#D4A94F] shrink-0 transition-transform duration-200 ${
-                    openFaq === idx ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {openFaq === idx && (
-                <div className="px-5 pb-5 pt-2 text-xs sm:text-sm font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed border-t border-[#E2DDD0] dark:border-[#214E3E]">
-                  {faq.answer}
-                </div>
-              )}
-            </div>
+            <ScrollReveal key={idx} variant="up" delayMs={idx * 75}>
+              <div className="card-duo overflow-hidden border-l-4 border-l-[#1C4939] dark:border-l-[#D4A94F] transition-all duration-200 hover:translate-x-1 hover:shadow-md">
+                <button
+                  type="button"
+                  aria-expanded={openFaq === idx}
+                  onClick={() => toggleFaq(idx)}
+                  className="w-full p-5 text-left font-extrabold text-[#102D25] dark:text-[#E8E4D9] flex items-center justify-between gap-4 hover:bg-[#EFECE3]/60 dark:hover:bg-[#16382E]/50 transition-colors"
+                >
+                  <span className="text-sm sm:text-base">{faq.question}</span>
+                  <ChevronDown
+                    className={`h-5 w-5 text-[#1C4939] dark:text-[#D4A94F] shrink-0 transition-transform duration-200 ${
+                      openFaq === idx ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {openFaq === idx && (
+                  <div className="px-5 pb-5 pt-2 text-xs sm:text-sm font-medium text-[#355248] dark:text-[#B8C7C0] leading-relaxed border-t border-[#E2DDD0] dark:border-[#214E3E] animate-landing-tab">
+                    {faq.answer}
+                  </div>
+                )}
+              </div>
+            </ScrollReveal>
           ))}
         </div>
       </section>
@@ -1079,7 +1266,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =========================================================================
           7. CTA FINAL DE ALTA CONVERSÃO (#102D25 + #1C4939 + #D4A94F)
           ========================================================================= */}
-      <section className="rounded-3xl p-8 sm:p-14 text-center relative overflow-hidden space-y-6 bg-gradient-to-br from-[#102D25] via-[#153A30] to-[#1C4939] text-[#E8E4D9] shadow-2xl border border-[#D4A94F]/45">
+      <ScrollReveal variant="scale-blur">
+      <section
+        onMouseMove={handleSpotlightMove}
+        className="rounded-3xl p-8 sm:p-14 text-center relative overflow-hidden space-y-6 bg-gradient-to-br from-[#102D25] via-[#153A30] to-[#1C4939] text-[#E8E4D9] shadow-2xl border border-[#D4A94F]/45 landing-spotlight-dark"
+      >
         
         <div className="absolute -top-24 -right-24 w-80 h-80 bg-[#D4A94F]/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -1105,11 +1296,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }}
               onMouseEnter={warmUpBackend}
               onTouchStart={warmUpBackend}
-              className="btn-duo btn-duo-yellow w-full sm:w-auto text-base sm:text-lg px-8 py-4 flex items-center justify-center gap-3"
+              className="group btn-duo btn-duo-yellow landing-btn-sheen w-full sm:w-auto text-base sm:text-lg px-8 py-4 flex items-center justify-center gap-3"
             >
-              <Zap className="h-5 w-5 stroke-[2.5]" />
+              <Zap className="h-5 w-5 stroke-[2.5] transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-12" />
               <span>Criar Minha Conta Grátis</span>
-              <ArrowRight className="h-5 w-5 stroke-[2.5]" />
+              <ArrowRight className="h-5 w-5 stroke-[2.5] transition-transform duration-300 group-hover:translate-x-1.5" />
             </button>
             <button
               onClick={() => {
@@ -1129,6 +1320,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
         </div>
       </section>
+      </ScrollReveal>
 
       {/* =========================================================================
           8. RODAPÉ INSTITUCIONAL COM SELOS DE CONFIABILIDADE
@@ -1136,8 +1328,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <footer className="pt-10 border-t border-[#D5CFC0] dark:border-[#214E3E] space-y-8">
         {/* Faixa de Selos de Confiança */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-6 border-b border-[#D5CFC0] dark:border-[#214E3E]">
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] shadow-2xs">
-            <div className="h-10 w-10 rounded-xl bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] flex items-center justify-center shrink-0">
+          <ScrollReveal variant="pop" delayMs={0}>
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] hover:border-[#1C4939]/45 dark:hover:border-[#D4A94F]/50 shadow-2xs h-full landing-spotlight landing-hover-lift"
+          >
+            <div className="h-10 w-10 rounded-xl bg-[#E6EFEA] dark:bg-[#16382E] text-[#1C4939] dark:text-[#D4A94F] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
               <ShieldCheck className="h-5 w-5 stroke-[2.3]" />
             </div>
             <div>
@@ -1145,9 +1341,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Seus dados financeiros nunca são vendidos.</p>
             </div>
           </div>
+          </ScrollReveal>
 
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] shadow-2xs">
-            <div className="h-10 w-10 rounded-xl bg-[#102D25] text-[#D4A94F] flex items-center justify-center shrink-0">
+          <ScrollReveal variant="pop" delayMs={110}>
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] hover:border-[#1C4939]/45 dark:hover:border-[#D4A94F]/50 shadow-2xs h-full landing-spotlight landing-hover-lift"
+          >
+            <div className="h-10 w-10 rounded-xl bg-[#102D25] text-[#D4A94F] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
               <Lock className="h-5 w-5 stroke-[2.3]" />
             </div>
             <div>
@@ -1155,9 +1356,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Importação por OFX, CSV, Excel, PDF ou comando de voz.</p>
             </div>
           </div>
+          </ScrollReveal>
 
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] shadow-2xs">
-            <div className="h-10 w-10 rounded-xl bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] flex items-center justify-center shrink-0">
+          <ScrollReveal variant="pop" delayMs={220}>
+          <div
+            onMouseMove={handleSpotlightMove}
+            className="group flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] hover:border-[#D4A94F]/60 shadow-2xs h-full landing-spotlight landing-hover-lift"
+          >
+            <div className="h-10 w-10 rounded-xl bg-[#F7EFE0] dark:bg-[#16382E] text-[#9A7220] dark:text-[#D4A94F] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-6">
               <Sparkles className="h-5 w-5 stroke-[2.3]" />
             </div>
             <div>
@@ -1165,6 +1371,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-[11px] font-medium text-[#526B61] dark:text-[#9AB3A8]">Cálculos exatos ao centavo, sem erros de arredondamento.</p>
             </div>
           </div>
+          </ScrollReveal>
         </div>
 
         {/* Links Institucionais e Navegação */}
@@ -1264,6 +1471,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </footer>
 
-    </div>
+      </div>
+    </>
   );
 };
