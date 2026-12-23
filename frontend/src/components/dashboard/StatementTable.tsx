@@ -427,7 +427,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
 
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {/* Seletor Rápido de Categoria em Lote */}
-            <div className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border-2 border-blue-200 shadow-sm">
+            <div className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border-2 border-blue-200 shadow-sm min-w-0 flex-1 sm:flex-initial max-w-full">
               <Tag className="w-3.5 h-3.5 text-[#1C4939] shrink-0" />
               <select
                 disabled={batchUpdatingCategory}
@@ -438,7 +438,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                   }
                 }}
                 defaultValue=""
-                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer pr-1"
+                className="bg-transparent text-xs font-bold text-slate-700 outline-none cursor-pointer pr-1 min-w-0 w-full max-w-full truncate"
               >
                 <option value="" disabled>
                   {batchUpdatingCategory ? 'Alterando...' : 'Mudar Categoria...'}
@@ -640,7 +640,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-black text-sm text-slate-800 dark:!text-white truncate" title={tx.description}>
+                          <p className="font-black text-sm text-slate-800 dark:!text-white line-clamp-2 leading-snug break-words" title={tx.description}>
                             {tx.description}
                           </p>
                           {(() => {
@@ -700,7 +700,7 @@ export const StatementTable: React.FC<StatementTableProps> = ({
                               initialValue={tx.amount}
                               disabled={inlineUpdatingTxId === tx.id}
                               onSave={(val) => onInlineUpdateAmount(tx, val)}
-                              className={`w-24 text-right font-black text-sm font-numeric bg-slate-50 dark:!bg-slate-800 hover:bg-blue-50/60 dark:hover:!bg-slate-700 focus:bg-white dark:focus:!bg-slate-800 px-2 py-1 rounded-xl border border-slate-200 dark:!border-slate-700 hover:border-blue-300 dark:hover:!border-blue-500 focus:border-[#1C4939] focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900 focus:outline-none transition-all cursor-pointer ${
+                              className={`w-20 sm:w-24 text-right font-black text-sm font-numeric bg-slate-50 dark:!bg-slate-800 hover:bg-blue-50/60 dark:hover:!bg-slate-700 focus:bg-white dark:focus:!bg-slate-800 px-1.5 sm:px-2 py-1 rounded-xl border border-slate-200 dark:!border-slate-700 hover:border-blue-300 dark:hover:!border-blue-500 focus:border-[#1C4939] focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900 focus:outline-none transition-all cursor-pointer ${
                                 tx.type === 'INCOME' ? 'text-[#10B981] dark:text-emerald-400' : 'text-slate-900 dark:!text-white'
                               }`}
                               title="Clique para alterar o valor (Enter para salvar)"

@@ -160,7 +160,7 @@ export const CategoryFilterDropdown: React.FC<CategoryFilterDropdownProps> = ({
             <Tag className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 stroke-[2.5]" />
           )}
 
-          <span className="truncate max-w-[130px] sm:max-w-[160px]">
+          <span className="truncate max-w-none sm:max-w-[160px]">
             {selectedCategory
               ? selectedCategory.name
               : isNone

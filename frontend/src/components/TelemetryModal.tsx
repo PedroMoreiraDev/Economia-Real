@@ -86,10 +86,10 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({ isOpen, onClose 
         </div>
 
         {/* Abas de Navegação */}
-        <div className="flex border-b border-slate-200 bg-slate-50 px-4 sm:px-6 pt-2 gap-2">
+        <div className="flex border-b border-slate-200 bg-slate-50 px-4 sm:px-6 pt-2 gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab('metrics')}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 ${
+            className={`px-3 sm:px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'metrics'
                 ? 'bg-white text-[#1C4939] border-slate-200 border-b-transparent shadow-xs'
                 : 'text-slate-500 hover:text-slate-800 border-transparent'
@@ -100,7 +100,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({ isOpen, onClose 
           </button>
           <button
             onClick={() => setActiveTab('utm_generator')}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 ${
+            className={`px-3 sm:px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'utm_generator'
                 ? 'bg-white text-[#1C4939] border-slate-200 border-b-transparent shadow-xs'
                 : 'text-slate-500 hover:text-slate-800 border-transparent'
@@ -111,7 +111,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({ isOpen, onClose 
           </button>
           <button
             onClick={() => setActiveTab('events')}
-            className={`px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 ${
+            className={`px-3 sm:px-4 py-2.5 text-xs font-black rounded-t-xl transition-colors border-t-2 border-x-2 -mb-[2px] flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'events'
                 ? 'bg-white text-[#1C4939] border-slate-200 border-b-transparent shadow-xs'
                 : 'text-slate-500 hover:text-slate-800 border-transparent'

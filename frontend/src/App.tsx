@@ -1254,8 +1254,8 @@ const MainDashboard: React.FC = () => {
                 <div className="lg:col-span-1 space-y-6">
 
                   {/* Bloco 1: Minhas Entradas / Receitas */}
-                  <div className="card-duo p-6 space-y-4">
-                    <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
+                  <div className="card-duo p-4 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-100 pb-3">
                       <div>
                         <h2 className="text-base font-black text-slate-800 flex items-center gap-2">
                           <ArrowUpRight className="h-5 w-5 text-[#10B981] stroke-[3]" />
@@ -1344,9 +1344,9 @@ const MainDashboard: React.FC = () => {
                   </div>
 
                   {/* Bloco 2: Meta Máxima de Gastos (Teto Mensal & IA) */}
-                  <div id="tour-spending-limit-card" className="card-duo p-6 space-y-4">
-                    <div className="flex items-center justify-between border-b-2 border-slate-100 dark:border-[#214E3E] pb-3">
-                      <div className="flex items-center gap-2">
+                  <div id="tour-spending-limit-card" className="card-duo p-4 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-100 dark:border-[#214E3E] pb-3">
+                      <div className="flex items-center gap-2 min-w-0">
                         <Target className="h-5 w-5 text-[#1C4939] dark:text-[#D4A94F] stroke-[2.5]" />
                         <div>
                           <h2 className="text-base font-black text-slate-800 dark:text-[#E8E4D9]">
@@ -1397,8 +1397,8 @@ const MainDashboard: React.FC = () => {
                     </div>
 
                     {isEditingLimit ? (
-                      <div className="space-y-3.5 bg-slate-50 dark:!bg-[#16382E] p-4 rounded-2xl border-2 border-slate-200/80 dark:!border-[#214E3E]">
-                        <div className="flex items-center justify-between pb-1 border-b border-slate-200/60 dark:border-[#214E3E]">
+                      <div className="space-y-3.5 bg-slate-50 dark:!bg-[#16382E] p-3.5 sm:p-4 rounded-2xl border-2 border-slate-200/80 dark:!border-[#214E3E]">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1 border-b border-slate-200/60 dark:border-[#214E3E]">
                           <span className="text-xs font-bold text-[#1C4939] dark:text-[#D4A94F] flex items-center gap-1.5">
                             <ArrowLeftRight className="w-3.5 h-3.5" />
                             Planejamento Sincronizado
@@ -1494,9 +1494,9 @@ const MainDashboard: React.FC = () => {
 
                           return (
                             <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#102D25] to-[#1C4939] text-[#FAF8F4] border border-[#D4A94F]/40 shadow-sm space-y-2 animate-in fade-in duration-200">
-                              <div className="flex items-center justify-between">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-[#D4A94F] flex items-center gap-1.5">
-                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                   Potencial dessa Economia (Juros Compostos):
                                 </span>
                                 <button
@@ -1505,11 +1505,11 @@ const MainDashboard: React.FC = () => {
                                   className="text-[10px] font-black text-[#D4A94F] hover:underline flex items-center gap-1"
                                 >
                                   <span>Simulador Completo (1 a 30 anos)</span>
-                                  <ArrowUpRight className="w-3 h-3" />
+                                  <ArrowUpRight className="w-3 h-3 shrink-0" />
                                 </button>
                               </div>
 
-                              <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                                 <div className="p-2 rounded-xl bg-white/10 border border-white/10">
                                   <span className="text-[10px] text-[#9AB3A8] block">Em 5 Anos (10,5% a.a.):</span>
                                   <strong className="text-sm font-black text-white font-mono tabular-nums block">
@@ -1531,31 +1531,31 @@ const MainDashboard: React.FC = () => {
                           );
                         })()}
 
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-[#214E3E]">
+                        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-200/60 dark:border-[#214E3E]">
                           {effectiveGlobalLimit > 0 ? (
                             <button
                               type="button"
                               onClick={handleRemoveGlobalLimit}
-                              className="text-xs font-bold text-rose-600 hover:text-rose-700 underline flex items-center gap-1"
+                              className="text-xs font-bold text-rose-600 hover:text-rose-700 underline flex items-center justify-center sm:justify-start gap-1 py-1"
                               title="Remover teto e voltar para modo Economia"
                             >
                               Remover Teto
                             </button>
                           ) : (
-                            <div />
+                            <div className="hidden sm:block" />
                           )}
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setIsEditingLimit(false)}
-                              className="btn-duo btn-duo-white text-xs px-3 py-1.5"
+                              className="btn-duo btn-duo-white text-xs px-3 py-1.5 flex-1 sm:flex-initial"
                             >
                               Cancelar
                             </button>
                             <button
                               type="button"
                               onClick={handleSaveGlobalLimit}
-                              className="btn-duo btn-duo-green text-xs px-4 py-1.5"
+                              className="btn-duo btn-duo-green text-xs px-4 py-1.5 flex-1 sm:flex-initial whitespace-nowrap"
                             >
                               Salvar Planejamento
                             </button>
@@ -1831,11 +1831,11 @@ const MainDashboard: React.FC = () => {
       {isAuthenticated && user && (
         <footer className="border-t-2 border-slate-200 dark:border-[#214E3E] bg-white dark:bg-[#0D241D] py-6 mt-auto transition-colors">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs font-bold text-slate-400 dark:text-[#9AB3A8]">
-            <p className="flex items-center gap-1.5 text-slate-500 dark:text-[#B8C7C0]">
+            <p className="flex flex-wrap items-center justify-center text-center gap-1.5 text-slate-500 dark:text-[#B8C7C0]">
               <span className="text-slate-800 dark:text-[#E8E4D9] font-black">💼 Economia Real</span> • <span>© 2026 Economia Real. Todos os direitos reservados.</span>
             </p>
 
-            <div className="flex items-center gap-3 text-slate-500 dark:text-[#B8C7C0]">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-slate-500 dark:text-[#B8C7C0]">
               <button
                 type="button"
                 onClick={() => {
@@ -2022,8 +2022,8 @@ const MainDashboard: React.FC = () => {
 
       {/* Modal de Criação Rápida de Nova Categoria Inline */}
       {quickCategoryModal?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-sm card-duo p-6 space-y-4 shadow-2xl border-2 border-slate-200 animate-scaleUp">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overflow-y-auto">
+          <div className="w-full max-w-sm card-duo p-4 sm:p-6 space-y-4 shadow-2xl border-2 border-slate-200 animate-scaleUp max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2.5 rounded-2xl bg-blue-50 text-[#1C4939] border border-blue-200 shadow-xs">
@@ -2281,9 +2281,9 @@ const MainDashboard: React.FC = () => {
       />
 
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 border border-slate-700/80 animate-fadeIn backdrop-blur-md">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
-          <span>{toastMessage}</span>
+        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:max-w-md z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 border border-slate-700/80 animate-fadeIn backdrop-blur-md">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 stroke-[2.5] shrink-0" />
+          <span className="leading-snug">{toastMessage}</span>
         </div>
       )}
     </div>

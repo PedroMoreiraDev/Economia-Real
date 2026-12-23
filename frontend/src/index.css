@@ -40,6 +40,7 @@
     background-color: #E8E4D9;
     color: #102D25;
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   html.dark {
@@ -49,7 +50,8 @@
   }
 
   body {
-    @apply bg-[#E8E4D9] text-[#102D25] dark:bg-[#0A1D17] dark:text-[#E8E4D9] overflow-x-hidden selection:bg-[#1C4939] selection:text-[#E8E4D9] transition-colors duration-200;
+    @apply bg-[#E8E4D9] text-[#102D25] dark:bg-[#0A1D17] dark:text-[#E8E4D9] selection:bg-[#1C4939] selection:text-[#E8E4D9] transition-colors duration-200;
+    overflow-x: clip;
   }
 
   /* Garantir alinhamento numérico impecável para valores financeiros */
@@ -704,6 +706,14 @@ html:not(.dark) .text-slate-500 {
 .scroll-reveal-right {
   transform: translate3d(46px, 14px, 0) rotate(0.8deg);
   filter: blur(5px);
+}
+
+@media (max-width: 639px) {
+  .scroll-reveal-left,
+  .scroll-reveal-right {
+    transform: translate3d(0, 26px, 0);
+    filter: blur(4px);
+  }
 }
 
 .scroll-reveal-scale-blur {

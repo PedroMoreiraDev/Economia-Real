@@ -94,7 +94,7 @@ export const SavingsGoalsSection: React.FC<SavingsGoalsSectionProps> = ({
     <div className="space-y-6">
       
       {/* Cabeçalho */}
-      <div className="card-duo p-6 sm:p-8 space-y-6">
+      <div className="card-duo p-4 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E2DDD0] dark:border-[#214E3E] pb-5">
           <div className="space-y-1">
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#102D25] dark:text-[#E8E4D9] flex items-center gap-2.5">
@@ -218,22 +218,23 @@ export const SavingsGoalsSection: React.FC<SavingsGoalsSectionProps> = ({
               return (
                 <div
                   key={goal.id}
-                  className={`rounded-2xl border p-6 transition-all flex flex-col justify-between relative overflow-hidden ${
+                  className={`rounded-2xl border p-4 sm:p-6 transition-all flex flex-col justify-between relative overflow-hidden ${
                     goal.isReached
                       ? 'bg-[#E6EFEA]/60 dark:bg-[#16382E] border-[#1C4939] dark:border-[#D4A94F]'
                       : 'bg-[#FAF8F4] dark:bg-[#102D25] border-[#D5CFC0] dark:border-[#214E3E] hover:border-[#1C4939]/50'
                   }`}
                 >
-                  {goal.isReached && (
-                    <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4A94F] text-[#102D25] text-[11px] font-extrabold shadow-2xs uppercase tracking-wider">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Conquistada</span>
-                    </div>
-                  )}
-
                   <div>
-                    <div className="mb-4 pr-16">
-                      <h3 className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight">{goal.title}</h3>
+                    <div className="mb-4 space-y-1.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <h3 className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight min-w-0 break-words">{goal.title}</h3>
+                        {goal.isReached && (
+                          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D4A94F] text-[#102D25] text-[10px] font-extrabold shadow-2xs uppercase tracking-wider shrink-0">
+                            <Sparkles className="w-3 h-3" />
+                            <span>Conquistada</span>
+                          </div>
+                        )}
+                      </div>
                       {goal.targetDate && (
                         <span className="text-xs font-semibold text-[#526B61] dark:text-[#9AB3A8] flex items-center gap-1 mt-1">
                           <Calendar className="w-3.5 h-3.5" />
@@ -281,11 +282,11 @@ export const SavingsGoalsSection: React.FC<SavingsGoalsSectionProps> = ({
                   </div>
 
                   {/* Ações */}
-                  <div className="pt-3 border-t border-[#E2DDD0] dark:border-[#214E3E] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="pt-3 border-t border-[#E2DDD0] dark:border-[#214E3E] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <button
                         onClick={() => handleOpenTx(goal, 'deposit')}
-                        className="btn-duo btn-duo-green text-xs px-3 py-1.5 flex items-center gap-1"
+                        className="btn-duo btn-duo-green text-xs px-2.5 sm:px-3 py-1.5 flex items-center gap-1"
                       >
                         <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
                         <span>Guardar</span>
@@ -293,7 +294,7 @@ export const SavingsGoalsSection: React.FC<SavingsGoalsSectionProps> = ({
                       {goal.currentAmount > 0 && (
                         <button
                           onClick={() => handleOpenTx(goal, 'withdraw')}
-                          className="btn-duo btn-duo-white text-xs px-3 py-1.5 flex items-center gap-1"
+                          className="btn-duo btn-duo-white text-xs px-2.5 sm:px-3 py-1.5 flex items-center gap-1"
                         >
                           <ArrowDownLeft className="w-3.5 h-3.5 stroke-[2.5]" />
                           <span>Resgatar</span>

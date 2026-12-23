@@ -203,17 +203,17 @@ export const RealExpenseReductionModal: React.FC<RealExpenseReductionModalProps>
         onClick={(e) => e.stopPropagation()}
       >
         {/* CABEÇALHO COM IDENTIDADE VISUAL INSTITUCIONAL */}
-        <div className="flex items-center justify-between p-5 sm:p-6 border-b border-[#D5CFC0] dark:border-[#214E3E] bg-[#E8E4D9]/80 dark:bg-[#16382E]">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-[#1C4939] text-[#D4A94F] shadow-sm">
+        <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-[#D5CFC0] dark:border-[#214E3E] bg-[#E8E4D9]/80 dark:bg-[#16382E]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-[#1C4939] text-[#D4A94F] shadow-sm shrink-0">
               <Sliders className="w-5 h-5 stroke-[2.5]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black text-[#102D25] dark:text-[#E8E4D9]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-base sm:text-xl font-black text-[#102D25] dark:text-[#E8E4D9]">
                   Simulador de Sobra Real no Bolso
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/30 shrink-0">
                   Despesas Reais
                 </span>
               </div>
@@ -225,40 +225,40 @@ export const RealExpenseReductionModal: React.FC<RealExpenseReductionModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#FAF8F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="p-2 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#FAF8F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* CONTEÚDO PRINCIPAL (SCROLLÁVEL) */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           
           {/* RAIO-X DO MÊS ATUAL (PONTO DE PARTIDA REAL) */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 p-4 rounded-2xl bg-[#F7F5F0] dark:bg-[#16382E] border border-[#D5CFC0] dark:border-[#214E3E]">
-            <div className="text-center sm:text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D5CFC0] dark:divide-[#214E3E] p-3.5 sm:p-4 rounded-2xl bg-[#F7F5F0] dark:bg-[#16382E] border border-[#D5CFC0] dark:border-[#214E3E]">
+            <div className="flex sm:block items-center justify-between py-1.5 sm:py-0 sm:pr-4">
               <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#526B61] dark:text-[#9AB3A8] block">
                 Renda do Mês
               </span>
-              <strong className="text-sm sm:text-lg font-black text-[#1C4939] dark:text-[#78C6A3] font-numeric tabular-nums block mt-0.5">
+              <strong className="text-sm sm:text-lg font-black text-[#1C4939] dark:text-[#78C6A3] font-numeric tabular-nums block sm:mt-0.5">
                 {formatBRL(totalIncome, privacyMode)}
               </strong>
             </div>
 
-            <div className="text-center sm:text-left border-x border-[#D5CFC0] dark:border-[#214E3E] px-2 sm:px-4">
+            <div className="flex sm:block items-center justify-between py-1.5 sm:py-0 sm:px-4">
               <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#526B61] dark:text-[#9AB3A8] block">
                 Despesas Atuais
               </span>
-              <strong className="text-sm sm:text-lg font-black text-[#B93838] dark:text-rose-400 font-numeric tabular-nums block mt-0.5">
+              <strong className="text-sm sm:text-lg font-black text-[#B93838] dark:text-rose-400 font-numeric tabular-nums block sm:mt-0.5">
                 {formatBRL(totalExpense, privacyMode)}
               </strong>
             </div>
 
-            <div className="text-center sm:text-left">
+            <div className="flex sm:block items-center justify-between py-1.5 sm:py-0 sm:pl-4">
               <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#526B61] dark:text-[#9AB3A8] block">
                 Sobra Atual (Saldo)
               </span>
-              <strong className={`text-sm sm:text-lg font-black font-numeric tabular-nums block mt-0.5 ${
+              <strong className={`text-sm sm:text-lg font-black font-numeric tabular-nums block sm:mt-0.5 ${
                 baselineLeftover >= 0 
                   ? 'text-[#1C4939] dark:text-[#78C6A3]' 
                   : 'text-[#B93838] dark:text-rose-400'
@@ -405,9 +405,9 @@ export const RealExpenseReductionModal: React.FC<RealExpenseReductionModalProps>
                       />
                       <div className="flex justify-between text-[10px] font-bold text-[#526B61] dark:text-[#9AB3A8]">
                         <span>0% (Manter)</span>
-                        <span>25% (-1 ped/sem)</span>
-                        <span>50% (Pela metade)</span>
-                        <span>75%</span>
+                        <span className="hidden sm:inline">25% (-1 ped/sem)</span>
+                        <span>50% (Metade)</span>
+                        <span className="hidden sm:inline">75%</span>
                         <span>100% (Zerar)</span>
                       </div>
                     </div>
@@ -545,9 +545,9 @@ export const RealExpenseReductionModal: React.FC<RealExpenseReductionModalProps>
                       />
                       <div className="flex justify-between text-[10px] font-bold text-[#526B61] dark:text-[#9AB3A8]">
                         <span>0% (Sem teto)</span>
-                        <span>25%</span>
-                        <span>50% (Meta disciplinada)</span>
-                        <span>75%</span>
+                        <span className="hidden sm:inline">25%</span>
+                        <span>50% (Meta)</span>
+                        <span className="hidden sm:inline">75%</span>
                         <span>100%</span>
                       </div>
                     </div>
@@ -605,9 +605,9 @@ export const RealExpenseReductionModal: React.FC<RealExpenseReductionModalProps>
                   />
                   <div className="flex justify-between text-[10px] font-bold text-[#526B61] dark:text-[#9AB3A8]">
                     <span>0% (Sem cortes)</span>
-                    <span>5% (Suave)</span>
+                    <span className="hidden sm:inline">5% (Suave)</span>
                     <span>10% (Moderado)</span>
-                    <span>15% (Ousado)</span>
+                    <span className="hidden sm:inline">15% (Ousado)</span>
                     <span>30% (Extremo)</span>
                   </div>
                 </div>

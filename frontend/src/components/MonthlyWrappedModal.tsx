@@ -584,7 +584,7 @@ Gerado pelo app Economia Real 🚀`;
                 </span>
               </div>
 
-              <div className="w-14 h-14 rounded-2xl bg-[#1C4939] border-2 border-[#D4A94F] flex flex-col items-center justify-center shadow-lg">
+              <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#1C4939] border-2 border-[#D4A94F] flex flex-col items-center justify-center shadow-lg">
                 <span className="text-[9px] uppercase font-bold text-[#D4A94F]">Nota</span>
                 <span className="text-xl font-black text-white">{grade}</span>
               </div>
@@ -634,12 +634,12 @@ Gerado pelo app Economia Real 🚀`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
       <div 
-        className="card-duo bg-[#FAF8F4] dark:bg-[#102D25] border-2 border-[#D5CFC0] dark:border-[#214E3E] max-w-md w-full p-5 sm:p-7 rounded-3xl shadow-2xl relative space-y-5 my-auto"
+        className="card-duo bg-[#FAF8F4] dark:bg-[#102D25] border-2 border-[#D5CFC0] dark:border-[#214E3E] max-w-md w-full p-4 sm:p-7 rounded-3xl shadow-2xl relative flex flex-col max-h-[92dvh] overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Barra de progresso dos Stories */}
-        <div className="flex gap-1.5">
+        <div className="flex gap-1.5 shrink-0 mb-4">
           {slides.map((s, idx) => (
             <button
               key={idx}
@@ -658,13 +658,13 @@ Gerado pelo app Economia Real 🚀`;
         </div>
 
         {/* Topo com Título, Subtítulo e Botão Fechar */}
-        <div className="flex items-center justify-between border-b border-[#D5CFC0] dark:border-[#214E3E] pb-3">
-          <div className="text-left">
-            <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 border-b border-[#D5CFC0] dark:border-[#214E3E] pb-3 shrink-0">
+          <div className="text-left min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h3 className="text-base sm:text-lg font-black text-[#102D25] dark:text-[#E8E4D9]">
                 {current.title}
               </h3>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#1C4939] text-[#D4A94F]">
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#1C4939] text-[#D4A94F] shrink-0">
                 {current.stepLabel}
               </span>
             </div>
@@ -675,19 +675,19 @@ Gerado pelo app Economia Real 🚀`;
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#FAF8F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="p-1.5 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#FAF8F4] hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Conteúdo Dinâmico do Story */}
-        <div className="min-h-[310px] flex flex-col justify-center">
+        <div className="flex-1 overflow-y-auto py-4 min-h-[260px] flex flex-col justify-center">
           {current.content}
         </div>
 
         {/* Navegação Inferior dos Stories */}
-        <div className="flex items-center justify-between pt-3 border-t border-[#D5CFC0] dark:border-[#214E3E]">
+        <div className="flex items-center justify-between pt-3 border-t border-[#D5CFC0] dark:border-[#214E3E] shrink-0">
           <button
             type="button"
             disabled={currentSlide === 0}

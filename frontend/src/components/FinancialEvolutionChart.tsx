@@ -149,9 +149,9 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
               <TrendingUp className="w-5 h-5 stroke-[2.3]" />
             </div>
             <div>
-              <h3 className="text-lg sm:text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight flex items-center gap-2">
-                Evolução Financeira
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#EFECE3] dark:bg-[#16382E] text-[#355248] dark:text-[#D4A94F] border border-[#D5CFC0] dark:border-[#285C49]">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight flex flex-wrap items-center gap-2">
+                <span>Evolução Financeira</span>
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#EFECE3] dark:bg-[#16382E] text-[#355248] dark:text-[#D4A94F] border border-[#D5CFC0] dark:border-[#285C49] whitespace-nowrap">
                   Últimos 6 Meses
                 </span>
               </h3>
@@ -299,7 +299,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
 
               return (
                 <div
-                  className="absolute pointer-events-none z-30 transition-all duration-150 ease-out -translate-x-1/2 top-4 sm:top-5 animate-fade-in"
+                  className="hidden sm:block absolute pointer-events-none z-30 transition-all duration-150 ease-out -translate-x-1/2 top-4 sm:top-5 animate-fade-in"
                   style={{ left: `${clampedLeft}%` }}
                 >
                   <div className="backdrop-blur-md bg-[#102D25]/92 dark:bg-[#0A1D17]/95 border border-[#D4A94F]/35 shadow-2xl rounded-2xl p-3 text-xs text-[#E8E4D9] space-y-1.5 min-w-[190px] ring-1 ring-black/10">
@@ -340,10 +340,11 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
               );
             })()}
 
-            {/* SVG Responsivo */}
+            {/* SVG Responsivo com scroll suave no mobile para manter rótulos legíveis */}
+            <div className="overflow-x-auto -mx-1 px-1">
             <svg
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="w-full h-64 sm:h-72 overflow-visible select-none"
+              className="w-full min-w-[460px] sm:min-w-0 h-56 sm:h-72 overflow-visible select-none"
             >
               <defs>
                 {/* Gradiente Receitas (Barras: Verde #1C4939 -> #102D25) */}
@@ -426,6 +427,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
                       }`}
                       onMouseEnter={() => setHoveredIdx(coord.idx)}
                       onMouseLeave={() => setHoveredIdx(null)}
+                      onClick={() => setHoveredIdx(prev => prev === coord.idx ? null : coord.idx)}
                     />
                   </g>
                 );
@@ -448,6 +450,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
                         className="cursor-pointer transition-opacity duration-200"
                         onMouseEnter={() => setHoveredIdx(coord.idx)}
                         onMouseLeave={() => setHoveredIdx(null)}
+                        onClick={() => setHoveredIdx(prev => prev === coord.idx ? null : coord.idx)}
                       >
                         {/* Barra de Receita */}
                         {coord.incomeH > 0 && (
@@ -627,6 +630,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
                 );
               })}
             </svg>
+            </div>
           </div>
 
           {/* 4. CARD INFORMATIVO DE DETALHES DO MÊS SELECIONADO COM ESTÉTICA FINTECH */}
@@ -680,7 +684,7 @@ export const FinancialEvolutionChart: React.FC<FinancialEvolutionChartProps> = (
 
       {/* 5. LEGENDA INTERATIVA */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs font-bold text-[#355248] dark:text-[#B8C7C0]">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <button
             onClick={() => setHighlightMetric(prev => prev === 'income' ? 'all' : 'income')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all ${

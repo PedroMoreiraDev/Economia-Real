@@ -151,17 +151,17 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div className="card-duo bg-white dark:!bg-[#102D25] border-2 border-slate-200/90 dark:!border-[#214E3E] max-w-3xl w-full p-6 sm:p-8 rounded-3xl shadow-2xl relative space-y-6 my-auto max-h-[92vh] overflow-y-auto">
+      <div className="card-duo bg-white dark:!bg-[#102D25] border-2 border-slate-200/90 dark:!border-[#214E3E] max-w-3xl w-full p-4 sm:p-8 rounded-3xl shadow-2xl relative space-y-5 sm:space-y-6 my-auto max-h-[92dvh] overflow-y-auto">
         
         {/* Cabeçalho de Alto Impacto */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#214E3E] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-[#1C4939] dark:bg-[#16382E] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs">
-              <Rocket className="w-6 h-6 stroke-[2.2]" />
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-[#214E3E] pb-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-[#1C4939] dark:bg-[#16382E] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs shrink-0">
+              <Rocket className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-xl sm:text-2xl font-black text-[#102D25] dark:text-[#E8E4D9] tracking-tight">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg sm:text-2xl font-black text-[#102D25] dark:text-[#E8E4D9] tracking-tight">
                   Simulador de Liberdade Financeira
                 </h3>
                 <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#FAF8F4] dark:bg-[#16382E] text-[#1C4939] dark:text-[#78C6A3] border border-[#1C4939]/30">
@@ -228,7 +228,7 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
               </p>
             </div>
 
-            <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs">
+            <div className="pt-4 mt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[#9AB3A8]">
                 Com aportes de <strong>{formatBRL(monthlyContribution, privacyMode)}/mês</strong>
               </span>
@@ -264,7 +264,7 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
 
         {/* 3. A BOLA DE NEVE DOS JUROS (SEU BOLSO vs LUCRO DOS JUROS) */}
         <div className="p-5 rounded-2xl bg-[#FAF8F4] dark:bg-[#16382E]/50 border border-[#1C4939]/15 dark:border-[#214E3E] space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             <span className="font-extrabold text-[#102D25] dark:text-[#E8E4D9] flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[#D4A94F]" />
               Composição desse Patrimônio (O Efeito Bola de Neve):
@@ -308,7 +308,7 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
           
           {/* Controle do Aporte Mensal */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <label className="text-xs font-black uppercase text-[#102D25] dark:text-[#E8E4D9] block">
                   Quanto você vai aportar por mês?
@@ -401,7 +401,7 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
                 step={500}
                 value={startingCapital}
                 onChange={(e) => setStartingCapital(Math.max(0, Number(e.target.value)))}
-                className="input-duo text-xs py-1.5 px-3 w-32 font-mono tabular-nums font-bold"
+                className="bg-[#FAF8F4] dark:bg-[#0D241D] border border-[#D5CFC0] dark:border-[#214E3E] rounded-xl text-[#102D25] dark:text-[#E8E4D9] focus:outline-none focus:border-[#1C4939] dark:focus:border-[#D4A94F] text-xs py-1.5 px-3 w-32 font-mono tabular-nums font-bold"
                 placeholder="0,00"
               />
             </div>
@@ -422,7 +422,7 @@ export const WhatIfSimulatorModal: React.FC<WhatIfSimulatorModalProps> = ({
                 return (
                   <div
                     key={g.id}
-                    className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#16382E]/50 border border-slate-200 dark:border-[#214E3E] flex items-center justify-between text-xs"
+                    className="p-3 rounded-xl bg-[#FAF8F4] dark:bg-[#16382E]/50 border border-slate-200 dark:border-[#214E3E] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
                   >
                     <div className="flex items-center gap-2">
                       <Target className="w-4 h-4 text-[#D4A94F]" />

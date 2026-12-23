@@ -76,16 +76,16 @@ export const GoalTransactionModal: React.FC<GoalTransactionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md rounded-3xl bg-white border-2 border-slate-200 p-6 sm:p-8 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+      <div className="relative w-full max-w-md rounded-3xl bg-white border-2 border-slate-200 p-4 sm:p-8 shadow-2xl max-h-[92dvh] overflow-y-auto">
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
         >
           <X className="w-5 h-5 stroke-[2.5]" />
         </button>
 
-        <div className="flex items-center space-x-3.5 mb-6">
+        <div className="flex items-center space-x-3.5 mb-6 pr-8">
           <div className={`p-3 rounded-2xl border-2 ${
             mode === 'deposit' 
               ? 'bg-blue-50 text-[#1C4939] border-blue-200' 

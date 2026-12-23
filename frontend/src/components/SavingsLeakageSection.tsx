@@ -128,14 +128,14 @@ export const SavingsLeakageSection: React.FC<SavingsLeakageSectionProps> = ({
   }, [transactions, recurringBills, onOpenWhatIfSimulator, onOpenExpenseReductionModal, privacyMode]);
 
   return (
-    <div id="tour-savings-leakage" className="card-duo-green p-6 sm:p-8 space-y-6">
+    <div id="tour-savings-leakage" className="card-duo-green p-4 sm:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1C4939]/20 dark:border-[#214E3E] pb-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-[#1C4939] dark:bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-3 rounded-2xl bg-[#1C4939] dark:bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs shrink-0">
             <Search className="w-5 h-5 stroke-[2.5]" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg sm:text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
                 Detetive de Economia Real (Auditoria de Gastos)
               </h3>

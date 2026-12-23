@@ -139,9 +139,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             {/* Título Principal com Destaques Institucionais */}
-            <h1 className="hero-stagger-2 text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight leading-[1.12]">
+            <h1 className="hero-stagger-2 text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight leading-[1.2] sm:leading-[1.12]">
               Controle suas finanças sem o sofrimento de{' '}
-              <span className="text-[#1C4939] dark:text-[#D4A94F] underline decoration-[#D4A94F] decoration-2 underline-offset-8">
+              <span className="text-[#1C4939] dark:text-[#D4A94F] underline decoration-[#D4A94F] decoration-2 underline-offset-4 sm:underline-offset-8">
                 anotar tudo na mão
               </span>.
             </h1>
@@ -217,14 +217,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-[#1C4939]/30 rounded-full blur-2xl pointer-events-none" />
 
               {/* Topo do Mockup: Terminal Executivo */}
-              <div className="flex items-center justify-between pb-4 border-b border-[#214E3E] relative z-10">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#D4A94F]" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#5E8E7A]" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-[#1C4939]" />
-                  <span className="text-[11px] font-bold text-[#9AB3A8] ml-1.5">Simulador em Tempo Real</span>
+              <div className="flex items-center justify-between gap-2 flex-wrap pb-4 border-b border-[#214E3E] relative z-10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#D4A94F] shrink-0" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#5E8E7A] shrink-0" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#1C4939] shrink-0" />
+                  <span className="text-[11px] font-bold text-[#9AB3A8] ml-1 truncate">Simulador em Tempo Real</span>
                 </div>
-                <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-[#16382E] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-[#16382E] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center gap-1.5 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#D4A94F] animate-pulse" />
                   Motor IA Ativo
                 </span>
@@ -277,12 +277,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {activeHeroTab === 'voice' && (
                   <div key="tab-voice" className="space-y-4 animate-landing-tab">
                     <div className="p-3.5 rounded-xl bg-[#16382E] border border-[#285E4B] space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold text-[#D4A94F]">
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-bold text-[#D4A94F]">
                         <span className="flex items-center gap-1.5">
-                          <Volume2 className="h-4 w-4 text-[#D4A94F] animate-pulse" />
+                          <Volume2 className="h-4 w-4 text-[#D4A94F] animate-pulse shrink-0" />
                           Você fala com o celular:
                         </span>
-                        <span className="text-[10px] bg-[#102D25] text-[#D4A94F] px-2 py-0.5 rounded font-mono border border-[#D4A94F]/30">Microfone Ativo</span>
+                        <span className="text-[10px] bg-[#102D25] text-[#D4A94F] px-2 py-0.5 rounded font-mono border border-[#D4A94F]/30 shrink-0">Microfone Ativo</span>
                       </div>
                       <p className="text-sm font-bold text-[#E8E4D9] italic bg-[#0A1D17] p-3 rounded-xl border border-[#214E3E]">
                         "Ifood 49 e 19 no crédito ontem à noite"
@@ -325,15 +325,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
 
                     <div className="space-y-2">
-                      <div className="p-2.5 rounded-xl bg-[#0A1D17] border border-[#214E3E] flex items-center justify-between text-xs font-bold">
-                        <span className="text-[#E8E4D9]">UBER *TRIP RIO</span>
-                        <span className="text-[#D4A94F] bg-[#16382E] px-2 py-0.5 rounded border border-[#D4A94F]/30 font-bold">Transporte</span>
-                        <span className="font-extrabold text-[#E8E4D9] font-numeric">- R$ 24,90</span>
+                      <div className="p-2.5 rounded-xl bg-[#0A1D17] border border-[#214E3E] flex items-center justify-between gap-1.5 text-xs font-bold">
+                        <span className="text-[#E8E4D9] truncate min-w-0">UBER *TRIP RIO</span>
+                        <span className="text-[#D4A94F] bg-[#16382E] px-2 py-0.5 rounded border border-[#D4A94F]/30 font-bold shrink-0">Transporte</span>
+                        <span className="font-extrabold text-[#E8E4D9] font-numeric shrink-0 whitespace-nowrap">- R$ 24,90</span>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-[#0A1D17] border border-[#214E3E] flex items-center justify-between text-xs font-bold">
-                        <span className="text-[#E8E4D9]">LOJA TECH • 2/6</span>
-                        <span className="text-[#78C6A3] bg-[#16382E] px-2 py-0.5 rounded border border-[#2B6B54] font-bold">Compras</span>
-                        <span className="font-extrabold text-[#E8E4D9] font-numeric">- R$ 150,00</span>
+                      <div className="p-2.5 rounded-xl bg-[#0A1D17] border border-[#214E3E] flex items-center justify-between gap-1.5 text-xs font-bold">
+                        <span className="text-[#E8E4D9] truncate min-w-0">LOJA TECH • 2/6</span>
+                        <span className="text-[#78C6A3] bg-[#16382E] px-2 py-0.5 rounded border border-[#2B6B54] font-bold shrink-0">Compras</span>
+                        <span className="font-extrabold text-[#E8E4D9] font-numeric shrink-0 whitespace-nowrap">- R$ 150,00</span>
                       </div>
                     </div>
                     <p className="text-[11px] font-bold text-center text-[#D4A94F]">
@@ -901,7 +901,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <ScrollReveal variant="tilt-up" delayMs={80}>
         <div className="card-duo overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm reveal-table-rows">
+            <table className="w-full min-w-[560px] text-left text-xs sm:text-sm reveal-table-rows">
               <thead>
                 <tr className="bg-[#102D25] text-[#E8E4D9] border-b border-[#214E3E]">
                   <th className="p-4 sm:p-5 font-extrabold text-[#E8E4D9]">Recurso / Diferencial</th>

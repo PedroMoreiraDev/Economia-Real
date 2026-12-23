@@ -173,7 +173,7 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
               </button>
 
               {isClosingPopoverOpen && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border-2 border-[#D5CFC0] dark:border-[#285E4B] shadow-2xl z-50 space-y-3 animate-fadeIn">
+                <div className="fixed sm:absolute left-1/2 -translate-x-1/2 sm:left-auto sm:right-0 sm:translate-x-0 top-24 sm:top-auto sm:mt-2 w-[min(18rem,calc(100vw-2rem))] p-3.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border-2 border-[#D5CFC0] dark:border-[#285E4B] shadow-2xl z-50 space-y-3 animate-fadeIn">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-xs font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
@@ -234,7 +234,7 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
         <button
           type="button"
           onClick={onPrevMonth}
@@ -246,13 +246,13 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
         </button>
 
         {/* Input de Seleção Direta de Mês / Ano */}
-        <div className="relative flex-1 sm:flex-initial">
+        <div className="relative flex-1 min-w-0 sm:flex-initial">
           <input
             type="month"
             value={selectedMonth}
             onChange={onSelectMonthInput}
             aria-label="Escolher mês e ano de referência"
-            className="btn-duo btn-duo-white text-xs font-extrabold px-2.5 sm:px-3 py-1.5 cursor-pointer text-[#102D25] dark:text-[#E8E4D9] hover:border-[#1C4939] dark:hover:border-[#D4A94F] rounded-xl focus:outline-none focus:border-[#1C4939] w-full text-center font-numeric"
+            className="btn-duo btn-duo-white text-xs font-extrabold px-2 sm:px-3 py-1.5 cursor-pointer text-[#102D25] dark:text-[#E8E4D9] hover:border-[#1C4939] dark:hover:border-[#D4A94F] rounded-xl focus:outline-none focus:border-[#1C4939] w-full min-w-0 text-center font-numeric"
             title="Clique para escolher qualquer mês e ano diretamente"
           />
         </div>
@@ -272,11 +272,11 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
             <button
               type="button"
               onClick={onGoToOpenInvoice}
-              className="btn-duo btn-duo-blue text-xs px-2.5 sm:px-3.5 py-2 flex items-center gap-1 sm:gap-1.5 animate-fadeIn shrink-0"
+              className="btn-duo btn-duo-blue text-xs px-3 sm:px-3.5 py-2 flex items-center justify-center gap-1.5 animate-fadeIn shrink-0 w-full sm:w-auto"
               title={`Ir para a fatura em aberto (${formatMonthLabel(openInvoiceMonth)})`}
             >
               <RefreshCw className="h-3.5 w-3.5 stroke-[2.5]" />
-              <span className="hidden xs:inline sm:inline">Fatura Aberta</span>
+              <span>Fatura Aberta</span>
             </button>
           )
         ) : (
@@ -284,11 +284,11 @@ export const MonthSelector: React.FC<MonthSelectorProps> = ({
             <button
               type="button"
               onClick={onCurrentMonth}
-              className="btn-duo btn-duo-blue text-xs px-2.5 sm:px-3.5 py-2 flex items-center gap-1 sm:gap-1.5 animate-fadeIn shrink-0"
+              className="btn-duo btn-duo-blue text-xs px-3 sm:px-3.5 py-2 flex items-center justify-center gap-1.5 animate-fadeIn shrink-0 w-full sm:w-auto"
               title="Voltar para o mês atual"
             >
               <RefreshCw className="h-3.5 w-3.5 stroke-[2.5]" />
-              <span className="hidden xs:inline sm:inline">Mês Atual</span>
+              <span>Mês Atual</span>
             </button>
           )
         )}

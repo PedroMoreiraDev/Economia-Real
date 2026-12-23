@@ -120,10 +120,10 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
       </div>
       
       {/* 1. SEÇÃO DE BURN RATE & RITMO DE CONSUMO */}
-      <div className="card-duo-green p-6 sm:p-8 space-y-6 relative overflow-hidden">
+      <div className="card-duo-green p-4 sm:p-8 space-y-6 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#1C4939]/20 dark:border-[#214E3E] pb-5">
-          <div className="flex items-center gap-3">
-            <div className={`p-3.5 rounded-xl border shadow-sm ${
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`p-3 sm:p-3.5 rounded-xl border shadow-sm shrink-0 ${
               burnRate.burnStatus === 'CRITICAL'
                 ? 'bg-[#B93838] text-white border-[#962A2A]'
                 : burnRate.burnStatus === 'WARNING'
@@ -132,9 +132,9 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
             }`}>
               <Flame className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Ritmo de Gastos (Burn Rate)</h3>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg sm:text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">Ritmo de Gastos (Burn Rate)</h3>
                 <span className={`text-xs font-bold px-3 py-0.5 rounded-full uppercase tracking-wider ${
                   burnRate.burnStatus === 'CRITICAL'
                     ? 'bg-rose-100 dark:bg-rose-950/80 text-[#B93838] dark:text-rose-300 border border-rose-300 dark:border-rose-800'
@@ -213,7 +213,7 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
         {/* Termômetro e Barra de Progresso com Marcador de Tempo */}
         {effectiveBudget > 0 && (
           <div className="space-y-2 pt-2">
-            <div className="flex justify-between items-center text-xs font-bold text-[#526B61] dark:text-[#9AB3A8] font-numeric">
+            <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs font-bold text-[#526B61] dark:text-[#9AB3A8] font-numeric">
               <span>Consumo do Orçamento: <strong>{budgetConsumptionPct}%</strong></span>
               <span>Tempo Transcorrido: <strong>{Math.round((burnRate.daysElapsed / burnRate.totalDaysInMonth) * 100)}%</strong> do mês</span>
             </div>
@@ -240,10 +240,10 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
               />
             </div>
 
-            <div className="flex justify-between text-[11px] font-semibold text-[#526B61] dark:text-[#9AB3A8] pt-1">
+            <div className="flex flex-wrap justify-between items-center gap-1.5 text-[11px] font-semibold text-[#526B61] dark:text-[#9AB3A8] pt-1">
               <span>R$ 0</span>
               <span className="flex items-center gap-1 text-[10px] uppercase font-bold text-[#1C4939] dark:text-[#78C6A3]">
-                <Clock className="w-3 h-3" /> Linha preta = Dia atual
+                <Clock className="w-3 h-3 shrink-0" /> Linha = Dia atual
               </span>
               <span>{formatBRL(burnRate.monthlyBudgetTotal > 0 ? burnRate.monthlyBudgetTotal : globalLimit)}</span>
             </div>

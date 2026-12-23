@@ -215,7 +215,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           <X className="h-5 w-5 stroke-[2.5]" />
         </button>
 
-        <div className="mb-5">
+        <div className="mb-5 pr-8">
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:!text-white">
             {transactionToEdit ? 'Editar Movimentação' : 'Nova Movimentação'}
           </h2>
@@ -252,13 +252,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 }
               }
             }}
-            className={`flex-1 py-2 text-xs font-black rounded-xl flex items-center justify-center gap-1.5 transition-all ${
+            className={`flex-1 py-2 px-1.5 text-[11px] sm:text-xs font-black rounded-xl flex items-center justify-center gap-1 sm:gap-1.5 transition-all whitespace-nowrap ${
               type === 'INCOME'
                 ? 'bg-[#1C4939] text-white shadow-[0_3px_0_0_#102D25]'
                 : 'text-slate-600 dark:!text-slate-300 hover:text-slate-800 dark:hover:!text-white hover:bg-white/60 dark:hover:!bg-slate-700/60'
             }`}
           >
-            <ArrowUpRight className="h-4 w-4 stroke-[3]" />
+            <ArrowUpRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[3] shrink-0" />
             Receita
           </button>
           <button

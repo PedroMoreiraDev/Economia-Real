@@ -414,12 +414,12 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({
 
           {/* Limite de Alerta Percentual (Global para todas as categorias) */}
           <div className="p-3.5 bg-[#E8E4D9]/40 dark:!bg-[#16382E] border-2 border-[#D5CFC0] dark:!border-[#214E3E] rounded-2xl space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-700 dark:!text-slate-200 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-[#1C4939] dark:text-[#D4A94F]" />
+                <Globe className="w-3.5 h-3.5 text-[#1C4939] dark:text-[#D4A94F] shrink-0" />
                 <span>Alerta de Consumo Próximo</span>
               </label>
-              <span className="text-[#1C4939] dark:text-[#D4A94F] font-black text-xs px-2 py-0.5 bg-[#FAF5E8] dark:!bg-[#102D25] border border-[#D4A94F]/30 rounded-lg">
+              <span className="text-[#1C4939] dark:text-[#D4A94F] font-black text-xs px-2 py-0.5 bg-[#FAF5E8] dark:!bg-[#102D25] border border-[#D4A94F]/30 rounded-lg whitespace-nowrap">
                 {alertThreshold}% (Todas as Categorias)
               </span>
             </div>

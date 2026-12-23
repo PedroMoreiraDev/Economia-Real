@@ -103,7 +103,7 @@ export const RecurringMonthsPicker: React.FC<RecurringMonthsPickerProps> = ({
 
   return (
     <div className="space-y-3 pt-2">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <label className="block text-xs font-black uppercase tracking-wider text-slate-600 dark:!text-slate-300">
           {label}
         </label>
@@ -113,8 +113,8 @@ export const RecurringMonthsPicker: React.FC<RecurringMonthsPickerProps> = ({
       </div>
 
       {/* Controle Central: Stepper Interativo com Input Livre */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center bg-white dark:!bg-[#16382E] border-2 border-slate-200 dark:!border-[#214E3E] rounded-2xl shadow-inner p-1">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="flex items-center self-start bg-white dark:!bg-[#16382E] border-2 border-slate-200 dark:!border-[#214E3E] rounded-2xl shadow-inner p-1 shrink-0">
           <button
             type="button"
             onClick={() => handleClamp(months - 1)}

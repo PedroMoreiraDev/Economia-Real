@@ -316,9 +316,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
           {/* Imagem do CAPTCHA renderizada diretamente do Base64 (SVG ou PNG) */}
-          <div className="relative shrink-0 overflow-hidden rounded-xl border-2 border-slate-200 bg-white shadow-inner flex items-center justify-center min-w-[130px] h-[44px]">
+          <div className="relative shrink-0 overflow-hidden rounded-xl border-2 border-slate-200 bg-white shadow-inner flex items-center justify-center min-w-[116px] sm:min-w-[130px] h-[44px]">
             {loadingCaptcha && !captcha ? (
               <span className="text-[11px] font-bold text-slate-400 px-2">Carregando...</span>
             ) : captchaError && !captcha ? (
@@ -346,7 +346,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             placeholder={loadingCaptcha && !captcha ? 'Aguarde...' : 'Digite o código'}
             value={captchaAnswer}
             onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
-            className="flex-1 px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-sm font-black tracking-widest uppercase text-slate-800 placeholder-slate-400 placeholder:normal-case placeholder:font-normal focus:outline-none focus:border-[#1C4939] transition-all disabled:opacity-60"
+            className="flex-1 min-w-0 w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-xl text-sm font-black tracking-widest uppercase text-slate-800 placeholder-slate-400 placeholder:normal-case placeholder:font-normal focus:outline-none focus:border-[#1C4939] transition-all disabled:opacity-60"
           />
         </div>
         {captchaError && (

@@ -151,7 +151,7 @@ export const InlineCategorySelect: React.FC<InlineCategorySelectProps> = ({
         ) : (
           <Tag className="w-3 h-3 flex-shrink-0 stroke-[2.5]" style={{ color: catColor }} />
         )}
-        <span className="truncate max-w-[96px]">
+        <span className="truncate max-w-[160px] md:max-w-[96px]">
           {isUncategorized ? 'Sem Categoria' : selectedCategory.name}
         </span>
         <ChevronDown

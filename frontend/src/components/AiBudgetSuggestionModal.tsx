@@ -707,19 +707,19 @@ export const AiBudgetSuggestionModal: React.FC<AiBudgetSuggestionModalProps> = (
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
       <div
-        className="w-full max-w-2xl max-h-[90vh] rounded-3xl bg-white border-2 border-slate-200 shadow-2xl p-6 sm:p-8 flex flex-col relative overflow-hidden"
+        className="w-full max-w-2xl max-h-[92dvh] rounded-3xl bg-white border-2 border-slate-200 shadow-2xl p-4 sm:p-8 flex flex-col relative overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
           title="Fechar"
         >
           <X className="h-5 w-5 stroke-[2.5]" />
         </button>
 
         {/* Cabeçalho */}
-        <div className="flex items-center gap-3 mb-4">
+        <div className="flex items-center gap-3 mb-4 pr-8">
           <div className="p-3 bg-gradient-to-br from-[#1C4939] to-[#102D25] rounded-2xl text-white shadow-md">
             <Sparkles className="w-6 h-6 stroke-[2.5]" />
           </div>
@@ -786,7 +786,7 @@ export const AiBudgetSuggestionModal: React.FC<AiBudgetSuggestionModalProps> = (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-black text-slate-400 uppercase tracking-wider px-1">
                   <span>Categoria & Justificativa</span>
-                  <div className="flex items-center gap-6 pr-1">
+                  <div className="hidden sm:flex items-center gap-6 pr-1">
                     <span>Teto (R$)</span>
                     <span>Personalizar</span>
                   </div>
@@ -936,7 +936,7 @@ export const AiBudgetSuggestionModal: React.FC<AiBudgetSuggestionModalProps> = (
             <span className="text-slate-400"> de {formatBRL(targetTotal)}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
             <button
               type="button"
               onClick={onClose}

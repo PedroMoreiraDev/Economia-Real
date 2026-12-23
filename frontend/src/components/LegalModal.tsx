@@ -43,14 +43,14 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header do Modal com Identidade Visual Fintech (#102D25, #1C4939, #E8E4D9, #D4A94F) */}
-        <div className="p-5 sm:p-6 border-b border-[#214E3E] flex items-center justify-between bg-[#102D25] dark:bg-[#0A1D17]">
-          <div className="flex items-center gap-3.5">
+        <div className="p-4 sm:p-6 border-b border-[#214E3E] flex items-center justify-between gap-2 bg-[#102D25] dark:bg-[#0A1D17]">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
             <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-2xl bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheck className="h-6 w-6 stroke-[2.3]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-extrabold text-[#E8E4D9] tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-xl font-extrabold text-[#E8E4D9] tracking-tight leading-snug">
                   Transparência, Segurança & Privacidade
                 </h2>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#1C4939] text-[#D4A94F] border border-[#D4A94F]/40">
@@ -65,7 +65,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-[#E8E4D9]/70 hover:text-[#D4A94F] hover:bg-[#1C4939]/60 transition-colors"
+            className="p-2 rounded-xl text-[#E8E4D9]/70 hover:text-[#D4A94F] hover:bg-[#1C4939]/60 transition-colors shrink-0"
             title="Fechar"
           >
             <X className="h-5 w-5 stroke-[2.3]" />
@@ -284,15 +284,15 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
 
         {/* Rodapé do Modal */}
-        <div className="p-4 sm:p-5 border-t border-[#D5CFC0] dark:border-[#214E3E] bg-[#EFECE3] dark:bg-[#14352B] flex items-center justify-between">
-          <p className="text-xs text-[#526B61] dark:text-[#9AB3A8] font-bold flex items-center gap-1.5">
-            <Mail className="h-3.5 w-3.5 text-[#1C4939] dark:text-[#D4A94F]" />
-            Suporte: <span className="font-extrabold text-[#102D25] dark:text-[#E8E4D9]">contato@economia-real.ia.br</span>
+        <div className="p-4 sm:p-5 border-t border-[#D5CFC0] dark:border-[#214E3E] bg-[#EFECE3] dark:bg-[#14352B] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <p className="text-xs text-[#526B61] dark:text-[#9AB3A8] font-bold flex items-center gap-1.5 flex-wrap">
+            <Mail className="h-3.5 w-3.5 text-[#1C4939] dark:text-[#D4A94F] shrink-0" />
+            Suporte: <span className="font-extrabold text-[#102D25] dark:text-[#E8E4D9] break-all">contato@economia-real.ia.br</span>
           </p>
 
           <button
             onClick={onClose}
-            className="btn-duo btn-duo-blue text-xs font-extrabold px-6 py-2.5 rounded-xl shadow-md"
+            className="btn-duo btn-duo-blue text-xs font-extrabold px-6 py-2.5 rounded-xl shadow-md w-full sm:w-auto shrink-0"
           >
             Entendido
           </button>

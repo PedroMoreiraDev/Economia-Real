@@ -195,15 +195,15 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
   });
 
   return (
-    <div className="card-duo-green p-6 sm:p-8 space-y-6 transition-all duration-200">
+    <div className="card-duo-green p-4 sm:p-8 space-y-6 transition-all duration-200">
       {/* Cabeçalho da Seção */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1C4939]/20 dark:border-[#214E3E] pb-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-[#1C4939] dark:bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-3 rounded-2xl bg-[#1C4939] dark:bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs shrink-0">
             <PieChart className="w-5 h-5 stroke-[2.5]" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg sm:text-xl font-extrabold text-[#102D25] dark:text-[#E8E4D9]">
                 Distribuição de Gastos
               </h3>
@@ -233,12 +233,10 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Lado Esquerdo: Donut SVG com Setores Anulares Perfeitos */}
         <div className="lg:col-span-5 flex flex-col items-center justify-center">
-          <div className="relative w-[280px] h-[280px] flex items-center justify-center select-none">
+          <div className="relative w-[230px] h-[230px] sm:w-[280px] sm:h-[280px] flex items-center justify-center select-none">
             <svg
-              width={size}
-              height={size}
               viewBox={`0 0 ${size} ${size}`}
-              className="drop-shadow-xs overflow-visible"
+              className="w-full h-full drop-shadow-xs overflow-visible"
             >
               {/* Trilho de Fundo Translúcido */}
               <path
@@ -275,7 +273,7 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
 
             {/* Núcleo Central de Finanças */}
             <div
-              className="absolute inset-[82px] rounded-full bg-white/95 dark:bg-[#102D25]/95 border border-[#1C4939]/15 dark:border-[#214E3E] shadow-sm backdrop-blur-xs flex flex-col items-center justify-center text-center p-2.5 pointer-events-none transition-all duration-200"
+              className="absolute inset-[66px] sm:inset-[82px] rounded-full bg-white/95 dark:bg-[#102D25]/95 border border-[#1C4939]/15 dark:border-[#214E3E] shadow-sm backdrop-blur-xs flex flex-col items-center justify-center text-center p-2 sm:p-2.5 pointer-events-none transition-all duration-200"
             >
               <span className="text-[10px] font-black uppercase tracking-wider text-[#526B61] dark:text-[#9AB3A8] line-clamp-1 max-w-[110px]">
                 {activeCategory ? activeCategory.categoryName : 'Total de Gastos'}

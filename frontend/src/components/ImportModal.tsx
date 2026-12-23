@@ -128,7 +128,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           <X className="h-5 w-5 stroke-[2.5]" />
         </button>
 
-        <div className="flex items-center gap-3.5 mb-6">
+        <div className="flex items-center gap-3.5 mb-6 pr-8">
           <div className="h-12 w-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border-2 border-blue-200 dark:border-blue-800/80 text-[#1C4939] dark:text-blue-400 flex items-center justify-center shadow-[0_3px_0_0_#BFDBFE] dark:shadow-none">
             <UploadCloud className="h-6 w-6 stroke-[2.5]" />
           </div>
@@ -175,18 +175,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t-2 border-slate-100 dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-3 border-t-2 border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={handleReset}
-                className="btn-duo btn-duo-white px-5 py-2.5 text-xs sm:text-sm font-black"
+                className="btn-duo btn-duo-white px-5 py-2.5 text-xs sm:text-sm font-black w-full sm:w-auto"
               >
                 Importar Outro Extrato
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-black"
+                className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-black w-full sm:w-auto"
               >
                 Concluir
               </button>
@@ -316,18 +316,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-4 border-t-2 border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t-2 border-slate-100">
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-duo btn-duo-white px-5 py-2.5 text-xs sm:text-sm font-black"
+                className="btn-duo btn-duo-white px-5 py-2.5 text-xs sm:text-sm font-black w-full sm:w-auto"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={loading || !file}
-                className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-black disabled:opacity-50"
+                className="btn-duo btn-duo-green px-5 py-2.5 text-xs sm:text-sm font-black disabled:opacity-50 w-full sm:w-auto"
               >
                 {loading ? 'Conciliando...' : 'Iniciar Importação'}
               </button>

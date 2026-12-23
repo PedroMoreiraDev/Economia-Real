@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowUpRight, ArrowDownLeft, Target, TrendingUp, Wallet, Info } from 'lucide-react';
 import { FinancialSummary } from '../../types/financial';
 
@@ -14,49 +15,91 @@ interface KpiTooltipProps {
   align?: 'left' | 'center' | 'right';
 }
 
-const KpiTooltip: React.FC<KpiTooltipProps> = ({ text, align = 'center' }) => {
+const KpiTooltip: React.FC<KpiTooltipProps> = ({ text }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 12 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
 
-  const alignClasses = {
-    left: 'left-0 sm:left-1/2 sm:-translate-x-1/2',
-    center: 'left-1/2 -translate-x-1/2',
-    right: 'right-0 sm:left-1/2 sm:-translate-x-1/2',
-  }[align];
+  const updatePosition = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const tooltipWidth = Math.min(224, window.innerWidth - 24);
+    const idealLeft = rect.left + rect.width / 2 - tooltipWidth / 2;
+    const clampedLeft = Math.max(12, Math.min(idealLeft, window.innerWidth - tooltipWidth - 12));
+    setCoords({
+      top: rect.bottom + 8,
+      left: clampedLeft,
+    });
+  };
 
-  const arrowAlignClasses = {
-    left: 'left-3 sm:left-1/2 sm:-translate-x-1/2',
-    center: 'left-1/2 -translate-x-1/2',
-    right: 'right-3 sm:left-1/2 sm:-translate-x-1/2',
-  }[align];
+  useEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+
+    const handleCloseOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (
+        tooltipRef.current &&
+        !tooltipRef.current.contains(target) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    const handleScrollOrResize = () => setIsOpen(false);
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleCloseOutside);
+    document.addEventListener('touchstart', handleCloseOutside, { passive: true });
+    document.addEventListener('keydown', handleEscape);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', handleCloseOutside);
+      document.removeEventListener('touchstart', handleCloseOutside);
+      document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [isOpen]);
 
   return (
     <div
-      className="relative inline-flex items-center"
-      onMouseEnter={() => setIsOpen(true)}
+      className="relative inline-flex items-center shrink-0"
+      onMouseEnter={() => {
+        updatePosition();
+        setIsOpen(true);
+      }}
       onMouseLeave={() => setIsOpen(false)}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label="Ver explicação desta métrica"
         onClick={(e) => {
           e.stopPropagation();
+          if (!isOpen) updatePosition();
           setIsOpen((prev) => !prev);
         }}
-        className="text-[#526B61] dark:text-[#9AB3A8] opacity-60 hover:opacity-100 focus:opacity-100 p-0.5 rounded-full hover:bg-[#1C4939]/10 dark:hover:bg-white/10 transition-all cursor-help focus:outline-hidden"
+        className="text-[#526B61] dark:text-[#9AB3A8] opacity-65 hover:opacity-100 focus:opacity-100 p-0.5 rounded-full hover:bg-[#1C4939]/10 dark:hover:bg-white/10 transition-all cursor-help focus:outline-hidden"
       >
         <Info className="h-3 w-3 sm:h-3.5 sm:w-3.5 stroke-[2.2]" />
       </button>
 
-      {isOpen && (
+      {isOpen && typeof document !== 'undefined' && createPortal(
         <div
+          ref={tooltipRef}
           role="tooltip"
-          className={`absolute top-full mt-2 z-50 ${alignClasses} w-48 sm:w-56 p-2.5 rounded-xl bg-[#0D241E] text-[#E8E4D9] text-[11px] leading-relaxed font-medium shadow-2xl border border-[#D4A94F]/35 backdrop-blur-md transition-all animate-in fade-in zoom-in-95 duration-150`}
+          style={{ top: coords.top, left: coords.left }}
+          className="fixed z-[70] w-[min(14rem,calc(100vw-1.5rem))] p-2.5 rounded-xl bg-[#0D241E] text-[#E8E4D9] text-[11px] leading-relaxed font-medium shadow-2xl border border-[#D4A94F]/35 backdrop-blur-md pointer-events-none"
         >
-          <div className="relative z-10">{text}</div>
-          <div
-            className={`absolute -top-1 ${arrowAlignClasses} w-2.5 h-2.5 bg-[#0D241E] border-t border-l border-[#D4A94F]/35 rotate-45 z-0`}
-          />
-        </div>
+          {text}
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -132,9 +175,9 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
 
       {/* 3. Orçamento Restante / Economia */}
       <div className="card-duo card-duo-interactive p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5 group">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 min-w-0 mr-1">
-            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase text-[#526B61] dark:text-[#9AB3A8] tracking-wider truncate">
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase text-[#526B61] dark:text-[#9AB3A8] tracking-wider leading-tight line-clamp-2 sm:truncate">
               {effectiveGlobalLimit > 0 ? 'Orçamento Restante' : 'Economia do Mês'}
             </span>
             <KpiTooltip
@@ -146,7 +189,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
               align="left"
             />
           </div>
-          <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform shrink-0 ${
+          <div className={`h-7 w-7 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform shrink-0 ${
             effectiveGlobalLimit > 0
               ? effectiveGlobalLimit - summary.totalExpense >= 0
                 ? 'bg-[#F7EFE0] dark:bg-[#16382E] border-[#D4A94F]/50 text-[#102D25] dark:text-[#D4A94F]'
@@ -208,9 +251,9 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
 
       {/* 4. Resultado do Mês (Fluxo Líquido) */}
       <div className="card-duo card-duo-interactive p-3.5 sm:p-5 space-y-1.5 sm:space-y-2.5 group">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase text-[#526B61] dark:text-[#9AB3A8] tracking-wider truncate">
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase text-[#526B61] dark:text-[#9AB3A8] tracking-wider leading-tight line-clamp-2 sm:truncate">
               Resultado do Mês
             </span>
             <KpiTooltip
@@ -218,7 +261,7 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
               align="right"
             />
           </div>
-          <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform shrink-0">
+          <div className="h-7 w-7 sm:h-10 sm:w-10 rounded-xl bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform shrink-0">
             <Wallet className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.4]" />
           </div>
         </div>

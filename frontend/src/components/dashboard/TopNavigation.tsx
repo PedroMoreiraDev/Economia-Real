@@ -40,7 +40,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               height={48}
               loading="eager"
               fetchPriority="high"
-              className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl object-cover border border-[#1C4939]/40 dark:border-[#D4A94F]/40 shadow-sm group-hover:scale-105 transition-transform"
+              className="h-8 w-8 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl object-cover border border-[#1C4939]/40 dark:border-[#D4A94F]/40 shadow-sm group-hover:scale-105 transition-transform"
             />
             <span
               className="absolute -bottom-1 -right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 rounded-full bg-[#D4A94F] border-2 border-[#FAF8F4] dark:border-[#102D25] shadow-xs"
@@ -49,7 +49,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2.5">
-              <span className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#102D25] dark:text-[#E8E4D9] truncate">
+              <span className="text-base sm:text-2xl font-extrabold tracking-tight text-[#102D25] dark:text-[#E8E4D9] truncate">
                 Economia<span className="text-[#1C4939] dark:text-[#D4A94F]">Real</span>
               </span>
               <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 shadow-xs uppercase tracking-wider">
@@ -152,23 +152,24 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => onOpenAuthModal('login')}
                 onMouseEnter={onWarmUpBackend}
                 onTouchStart={onWarmUpBackend}
-                className="btn-duo btn-duo-white text-xs px-4 py-2"
+                className="btn-duo btn-duo-white text-[11px] sm:text-xs px-2.5 sm:px-4 py-1.5 sm:py-2 whitespace-nowrap"
               >
-                <LogIn className="h-4 w-4 mr-1 text-[#1C4939] dark:text-[#D4A94F]" />
+                <LogIn className="hidden sm:inline h-4 w-4 mr-1 text-[#1C4939] dark:text-[#D4A94F]" />
                 Entrar
               </button>
               <button
                 onClick={() => onOpenAuthModal('register')}
                 onMouseEnter={onWarmUpBackend}
                 onTouchStart={onWarmUpBackend}
-                className="btn-duo btn-duo-green text-xs px-4 py-2"
+                className="btn-duo btn-duo-green text-[11px] sm:text-xs px-2.5 sm:px-4 py-1.5 sm:py-2 whitespace-nowrap"
               >
-                Abrir Conta Grátis
+                <span className="sm:hidden">Criar Conta</span>
+                <span className="hidden sm:inline">Abrir Conta Grátis</span>
               </button>
             </div>
           )}

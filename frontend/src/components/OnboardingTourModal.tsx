@@ -614,7 +614,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
       >
         {isMobile && isMinimized ? (
           /* MODO MINIMIZADO EXCLUSIVO PARA MOBILE E TABLET */
-          <div className="bg-[#FAF8F4] dark:bg-[#102D25] border-t-2 sm:border-2 border-[#D5CFC0] dark:border-[#285E4B] shadow-2xl rounded-t-2xl sm:rounded-2xl p-2.5 px-3.5 flex items-center justify-between gap-2 animate-fadeIn">
+          <div className="bg-[#FAF8F4] dark:bg-[#102D25] border-t-2 sm:border-2 border-[#D5CFC0] dark:border-[#285E4B] shadow-2xl rounded-t-2xl sm:rounded-2xl p-2.5 px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 animate-fadeIn">
             <div
               className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
               onClick={() => setIsMinimized(false)}

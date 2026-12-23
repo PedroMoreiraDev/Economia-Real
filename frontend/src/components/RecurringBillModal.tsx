@@ -213,7 +213,7 @@ export const RecurringBillModal: React.FC<RecurringBillModalProps> = ({
           <X className="w-5 h-5 stroke-[2.5]" />
         </button>
 
-        <div className="flex items-center space-x-3.5 mb-5 sm:mb-6">
+        <div className="flex items-center space-x-3.5 mb-5 sm:mb-6 pr-8">
           <div className="p-3 rounded-2xl bg-[#E8E4D9] dark:bg-[#16382E] text-[#1C4939] dark:text-[#E8E4D9] border-2 border-[#D5CFC0] dark:border-[#214E3E] shrink-0">
             <Calendar className="w-6 h-6" />
           </div>

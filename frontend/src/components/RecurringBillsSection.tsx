@@ -309,9 +309,9 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <h4 className="text-base font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight">{bill.description}</h4>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center flex-wrap gap-1.5">
+                        <h4 className="text-base font-extrabold text-[#102D25] dark:text-[#E8E4D9] tracking-tight break-words">{bill.description}</h4>
                         {!bill.active && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E2DDD0] text-[#526B61]">
                             Inativa
@@ -331,8 +331,8 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
                       </div>
                     </div>
 
-                    <div className="text-right font-numeric">
-                      <span className="text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9] block">
+                    <div className="text-right font-numeric shrink-0">
+                      <span className="text-base sm:text-lg font-extrabold text-[#102D25] dark:text-[#E8E4D9] block whitespace-nowrap">
                         {formatBRL(bill.amount, privacyMode)}
                       </span>
                       <span className="text-[10px] text-[#526B61] dark:text-[#9AB3A8] uppercase tracking-wider font-bold">
@@ -424,17 +424,17 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
           onClick={() => setBillToLaunch(null)}
         >
           <div
-            className="relative w-full max-w-md rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] p-6 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto"
+            className="relative w-full max-w-md rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D5CFC0] dark:border-[#214E3E] p-4 sm:p-7 shadow-2xl max-h-[92dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => setBillToLaunch(null)}
-              className="absolute top-5 right-5 p-2 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#E8E4D9] transition-colors"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 rounded-xl text-[#526B61] hover:text-[#102D25] dark:text-[#9AB3A8] dark:hover:text-[#E8E4D9] transition-colors"
             >
               <X className="w-5 h-5 stroke-[2.3]" />
             </button>
 
-            <div className="flex items-center space-x-3 mb-5">
+            <div className="flex items-center gap-3 mb-5 pr-8">
               <div className="p-3 rounded-xl bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40">
                 <Sparkles className="w-6 h-6" />
               </div>
@@ -498,7 +498,7 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
                 </span>
               </div>
 
-              <div className="pt-2 flex space-x-3">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setBillToLaunch(null)}
@@ -511,7 +511,7 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
                   type="button"
                   onClick={handleConfirmLaunch}
                   disabled={isLaunching}
-                  className="btn-duo btn-duo-green flex-1 py-3 text-xs sm:text-sm flex items-center justify-center space-x-1.5"
+                  className="btn-duo btn-duo-green flex-1 py-3 text-xs sm:text-sm flex items-center justify-center gap-1.5"
                 >
                   {isLaunching ? (
                     <span>Lançando...</span>

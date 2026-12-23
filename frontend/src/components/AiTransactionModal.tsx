@@ -584,19 +584,19 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+      <div className="bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         
         {/* Cabeçalho alegre estilo Duolingo com suporte a Modo Escuro */}
-        <div className="p-6 border-b-2 border-slate-100 dark:border-slate-800 bg-[#F4FBF4] dark:!bg-slate-900 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="p-3 rounded-2xl bg-[#1C4939] text-white shadow-[0_3px_0_0_#102D25]">
-              <Sparkles className="w-6 h-6 stroke-[2.5]" />
+        <div className="p-4 sm:p-6 border-b-2 border-slate-100 dark:border-slate-800 bg-[#F4FBF4] dark:!bg-slate-900 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-[#1C4939] text-white shadow-[0_3px_0_0_#102D25] shrink-0">
+              <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
             </div>
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:!text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:!text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span>Lançamento com IA</span>
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E8E4D9] dark:!bg-emerald-950/80 text-[#102D25] dark:!text-emerald-400 border border-[#D4A94F] dark:!border-emerald-800/80">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E8E4D9] dark:!bg-emerald-950/80 text-[#102D25] dark:!text-emerald-400 border border-[#D4A94F] dark:!border-emerald-800/80 shrink-0">
                   Zero Alucinação
                 </span>
               </h2>
@@ -607,14 +607,14 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5 stroke-[2.5]" />
           </button>
         </div>
 
         {/* Abas e Conteúdo */}
-        <div className="p-6 overflow-y-auto space-y-6">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6">
 
           {/* Mensagem de Sucesso após Salvar */}
           {successFeedback && (
@@ -835,7 +835,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
               )}
 
               {/* Banner de Validação & Confiança */}
-              <div className="flex items-center justify-between p-3.5 bg-[#E8E4D9] dark:!bg-emerald-950/80 border-2 border-[#D4A94F] dark:!border-emerald-800 rounded-2xl shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 bg-[#E8E4D9] dark:!bg-emerald-950/80 border-2 border-[#D4A94F] dark:!border-emerald-800 rounded-2xl shadow-sm">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#1C4939] dark:!text-emerald-400 stroke-[2.5]" />
                   <span className="text-xs font-black text-slate-800 dark:!text-emerald-200">
@@ -860,7 +860,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
               )}
 
               {/* Formulário Estruturado Confirmável */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Tipo de Transação */}
                 <div>
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-500 mb-1">Tipo</label>
@@ -989,7 +989,7 @@ export const AiTransactionModal: React.FC<AiTransactionModalProps> = ({
               </div>
 
               {/* Ações: Descartar / Confirmar */}
-              <div className="flex gap-3 pt-3 border-t-2 border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 pt-3 border-t-2 border-slate-100">
                 <button
                   type="button"
                   onClick={() => {
