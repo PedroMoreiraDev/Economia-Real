@@ -267,8 +267,29 @@ export const RecurringBillsSection: React.FC<RecurringBillsSectionProps> = ({
 
       {/* Lista de Contas */}
       {loading ? (
-        <div className="p-12 text-center text-[#526B61] dark:text-[#9AB3A8] font-bold text-sm card-duo">
-          Carregando contas recorrentes...
+        <div className="space-y-4" role="status" aria-busy="true" aria-label="Carregando despesas fixas">
+          <div className="flex items-center justify-center gap-2.5 py-2 text-xs font-bold text-[#355248] dark:text-[#B8C7C0]">
+            <span className="h-4 w-4 rounded-full border-2 border-[#D4A94F]/35 border-t-[#1C4939] dark:border-t-[#D4A94F] animate-spin shrink-0" />
+            <span>Preparando suas despesas fixas e assinaturas...</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="card-duo p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-3/4 rounded-md skeleton-shimmer" />
+                    <div className="h-3 w-1/2 rounded-md skeleton-shimmer" />
+                  </div>
+                  <div className="h-6 w-20 rounded-md skeleton-shimmer shrink-0" />
+                </div>
+                <div className="h-9 w-full rounded-xl skeleton-shimmer" />
+                <div className="flex items-center justify-between pt-2 border-t border-[#E2DDD0] dark:border-[#214E3E]">
+                  <div className="h-4 w-24 rounded skeleton-shimmer" />
+                  <div className="h-7 w-20 rounded-lg skeleton-shimmer" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : bills.length === 0 ? (
         <div className="p-12 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-dashed border-[#D5CFC0] dark:border-[#214E3E] text-center">

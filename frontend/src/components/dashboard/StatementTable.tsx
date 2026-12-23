@@ -466,7 +466,63 @@ export const StatementTable: React.FC<StatementTableProps> = ({
 
       {/* 4. Tabela / Cards de Movimentações */}
       <div className="overflow-x-auto">
-        {displayedTransactions.length === 0 ? (
+        {loadingData ? (
+          <div className="space-y-3 py-2" role="status" aria-busy="true" aria-label="Carregando movimentações">
+            <div className="flex items-center justify-center gap-2.5 py-2 text-xs font-bold text-[#355248] dark:text-[#B8C7C0]">
+              <span className="h-4 w-4 rounded-full border-2 border-[#D4A94F]/35 border-t-[#1C4939] dark:border-t-[#D4A94F] animate-spin shrink-0" />
+              <span>Preparando suas movimentações...</span>
+            </div>
+
+            {/* Skeleton Mobile (< md) */}
+            <div className="block md:hidden space-y-3">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl border-2 border-slate-200/80 dark:!border-[#214E3E] bg-white dark:!bg-[#0D241D] space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-5 w-24 rounded-lg skeleton-shimmer" />
+                    <div className="h-5 w-16 rounded-full skeleton-shimmer" />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-4 w-3/4 rounded-md skeleton-shimmer" />
+                      <div className="h-3 w-1/2 rounded-md skeleton-shimmer" />
+                    </div>
+                    <div className="h-6 w-20 rounded-lg skeleton-shimmer shrink-0" />
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:!border-[#214E3E]">
+                    <div className="h-6 w-28 rounded-xl skeleton-shimmer" />
+                    <div className="flex gap-1.5">
+                      <div className="h-8 w-8 rounded-xl skeleton-shimmer" />
+                      <div className="h-8 w-8 rounded-xl skeleton-shimmer" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Skeleton Desktop (>= md) */}
+            <div className="hidden md:block space-y-2.5">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-3 px-2 py-2.5 rounded-xl border border-slate-100 dark:border-[#214E3E] bg-white/60 dark:bg-[#0D241D]/60"
+                >
+                  <div className="h-4 w-4 rounded skeleton-shimmer shrink-0" />
+                  <div className="h-6 w-24 rounded-lg skeleton-shimmer shrink-0" />
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="h-3.5 w-2/5 rounded-md skeleton-shimmer" />
+                    <div className="h-2.5 w-1/4 rounded-md skeleton-shimmer" />
+                  </div>
+                  <div className="h-6 w-28 rounded-xl skeleton-shimmer shrink-0" />
+                  <div className="h-6 w-24 rounded-lg skeleton-shimmer shrink-0" />
+                  <div className="h-6 w-12 rounded-lg skeleton-shimmer shrink-0" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : displayedTransactions.length === 0 ? (
           <div className="p-8 rounded-2xl border-2 border-dashed border-slate-200 dark:!border-slate-800 dark:!bg-[#0A1D17] text-center space-y-3">
             <p className="text-xs font-bold text-slate-400 dark:!text-slate-300">
               {searchQuery

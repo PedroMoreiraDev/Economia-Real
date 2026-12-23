@@ -8,6 +8,7 @@ interface KpiSummaryCardsProps {
   incomeCount: number;
   effectiveGlobalLimit: number;
   formatValue: (amount: number) => string;
+  loading?: boolean;
 }
 
 interface KpiTooltipProps {
@@ -110,8 +111,36 @@ export const KpiSummaryCards: React.FC<KpiSummaryCardsProps> = ({
   incomeCount,
   effectiveGlobalLimit,
   formatValue,
+  loading = false,
 }) => {
   const netBalance = summary.totalIncome - summary.totalExpense;
+
+  if (loading) {
+    const skeletonLabels = ['Entradas', 'Despesas', 'Economia do Mês', 'Resultado do Mês'];
+    return (
+      <div
+        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5"
+        aria-busy="true"
+        aria-label="Carregando resumo financeiro"
+      >
+        {skeletonLabels.map((label) => (
+          <div key={label} className="card-duo p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase text-[#526B61]/70 dark:text-[#9AB3A8]/70 tracking-wider truncate">
+                {label}
+              </span>
+              <div className="h-7 w-7 sm:h-10 sm:w-10 rounded-xl skeleton-shimmer shrink-0" />
+            </div>
+            <div className="h-6 sm:h-8 w-3/4 rounded-lg skeleton-shimmer" />
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="hidden sm:block h-3 w-20 rounded-md skeleton-shimmer" />
+              <div className="h-4 w-20 rounded-md skeleton-shimmer" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">

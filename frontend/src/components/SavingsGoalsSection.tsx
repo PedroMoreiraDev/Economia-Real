@@ -191,7 +191,28 @@ export const SavingsGoalsSection: React.FC<SavingsGoalsSectionProps> = ({
 
         {/* Lista de Metas */}
         {loading ? (
-          <div className="p-12 text-center text-[#526B61] dark:text-[#9AB3A8] text-sm font-bold">Carregando metas...</div>
+          <div className="space-y-4 pt-2" role="status" aria-busy="true" aria-label="Carregando metas de economia">
+            <div className="flex items-center justify-center gap-2.5 py-2 text-xs font-bold text-[#355248] dark:text-[#B8C7C0]">
+              <span className="h-4 w-4 rounded-full border-2 border-[#D4A94F]/35 border-t-[#1C4939] dark:border-t-[#D4A94F] animate-spin shrink-0" />
+              <span>Preparando seus cofres e metas de economia...</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="rounded-2xl border border-[#D5CFC0] dark:border-[#214E3E] bg-[#FAF8F4] dark:bg-[#102D25] p-4 sm:p-6 space-y-4">
+                  <div className="space-y-2">
+                    <div className="h-5 w-2/3 rounded-md skeleton-shimmer" />
+                    <div className="h-3 w-1/3 rounded-md skeleton-shimmer" />
+                  </div>
+                  <div className="h-3 w-full rounded-full skeleton-shimmer" />
+                  <div className="h-16 w-full rounded-xl skeleton-shimmer" />
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E2DDD0] dark:border-[#214E3E]">
+                    <div className="h-7 w-24 rounded-lg skeleton-shimmer" />
+                    <div className="h-7 w-16 rounded-lg skeleton-shimmer" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : goals.length === 0 ? (
           <div className="p-10 rounded-2xl border border-dashed border-[#D5CFC0] dark:border-[#214E3E] bg-[#EFECE3]/40 dark:bg-[#0D241D] text-center space-y-3">
             <div className="w-14 h-14 rounded-2xl bg-[#102D25] text-[#D4A94F] border border-[#D4A94F]/40 flex items-center justify-center mx-auto">

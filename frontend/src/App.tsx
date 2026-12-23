@@ -439,6 +439,22 @@ const MainDashboard: React.FC = () => {
     transactionCount: 0,
   });
   const [loadingData, setLoadingData] = useState<boolean>(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
+  const [slowLoadingNotice, setSlowLoadingNotice] = useState<boolean>(false);
+
+  const isDataLoading = loadingData || (isAuthenticated && !hasLoadedOnce);
+
+  // Exibe aviso gentil caso o carregamento demore mais de 2.5s (ex.: cold start do servidor)
+  useEffect(() => {
+    if (!isDataLoading) {
+      setSlowLoadingNotice(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSlowLoadingNotice(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [isDataLoading]);
 
   // Modo de visualização por data: 'SETTLEMENT' (Vencimento da Fatura - padrão) ou 'ACCRUAL' (Data do Gasto)
   const [dateMode, setDateMode] = useState<TransactionDateMode>('SETTLEMENT');
@@ -517,6 +533,7 @@ const MainDashboard: React.FC = () => {
     } finally {
       if (requestId === loadRequestIdRef.current) {
         setLoadingData(false);
+        setHasLoadedOnce(true);
       }
     }
   }, [token, selectedMonth, txFilterMode, dateMode, user]);
@@ -667,6 +684,8 @@ const MainDashboard: React.FC = () => {
       setShowOnlyUncategorized(false);
       setShowOnlyRecurring(false);
       setSelectedTxIds(new Set());
+      setHasLoadedOnce(false);
+      setLoadingData(false);
       setSummary({
         totalIncome: 0,
         totalExpense: 0,
@@ -1157,6 +1176,16 @@ const MainDashboard: React.FC = () => {
 
         {isAuthenticated && user ? (
           <>
+            {/* Barra fina indeterminada no topo da tela durante carregamentos */}
+            {isDataLoading && (
+              <div
+                aria-hidden="true"
+                className="fixed top-0 left-0 right-0 h-[3px] z-50 overflow-hidden bg-[#1C4939]/15 dark:bg-[#D4A94F]/15 pointer-events-none"
+              >
+                <div className="h-full w-1/2 bg-gradient-to-r from-[#1C4939] via-[#D4A94F] to-[#1C4939] loading-indeterminate-bar" />
+              </div>
+            )}
+
             {/* Banner Destaque Economia Real Modularizado */}
             <DashboardHeroBanner
               firstName={firstName}
@@ -1189,12 +1218,39 @@ const MainDashboard: React.FC = () => {
               onSelectMonthInput={handleSelectMonthInput}
             />
 
+            {/* Faixa informativa de carregamento de dados */}
+            {isDataLoading && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D4A94F]/50 shadow-xs text-xs font-bold text-[#102D25] dark:text-[#E8E4D9] animate-fadeIn"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="h-4 w-4 rounded-full border-2 border-[#D4A94F]/30 border-t-[#1C4939] dark:border-t-[#D4A94F] animate-spin shrink-0" />
+                  <span className="leading-snug">
+                    {!hasLoadedOnce
+                      ? slowLoadingNotice
+                        ? 'Preparando seus dados financeiros... o servidor está acordando, aguarde só alguns segundos.'
+                        : 'Preparando seus dados financeiros...'
+                      : slowLoadingNotice
+                        ? `Carregando dados de ${formatMonthLabel(selectedMonth)}... quase pronto.`
+                        : `Atualizando informações de ${formatMonthLabel(selectedMonth)}...`}
+                  </span>
+                </div>
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-extrabold text-[#9A7220] dark:text-[#D4A94F] shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4A94F] animate-pulse" />
+                  Sincronizando
+                </span>
+              </div>
+            )}
+
             {/* 4 Cards de Métricas Principais (Modularizado) */}
             <KpiSummaryCards
               summary={summary}
               incomeCount={incomeTransactions.length}
               effectiveGlobalLimit={effectiveGlobalLimit}
               formatValue={formatValue}
+              loading={isDataLoading}
             />
 
             {/* Abas de Navegação Estilo Duolingo (Pílulas Táteis 3D com Rolagem Fluida) */}
@@ -1276,7 +1332,22 @@ const MainDashboard: React.FC = () => {
                     </div>
 
                     <div className="space-y-2.5">
-                      {incomeTransactions.length === 0 ? (
+                      {isDataLoading ? (
+                        <div className="space-y-2.5" aria-busy="true" aria-label="Carregando entradas">
+                          {[0, 1, 2].map((idx) => (
+                            <div
+                              key={idx}
+                              className="p-3 rounded-2xl bg-slate-50 dark:!bg-[#16382E] border-2 border-slate-100 dark:!border-[#214E3E] flex items-center justify-between gap-3"
+                            >
+                              <div className="space-y-2 flex-1 min-w-0">
+                                <div className="h-3.5 w-3/4 rounded-md skeleton-shimmer" />
+                                <div className="h-2.5 w-1/2 rounded-md skeleton-shimmer" />
+                              </div>
+                              <div className="h-4 w-20 rounded-md skeleton-shimmer shrink-0" />
+                            </div>
+                          ))}
+                        </div>
+                      ) : incomeTransactions.length === 0 ? (
                         <div className="p-5 rounded-2xl border-2 border-dashed border-slate-200 dark:!border-slate-800 dark:!bg-[#0A1D17] text-center space-y-2">
                           <p className="text-xs font-bold text-slate-400 dark:!text-slate-300">Nenhuma entrada registrada este mês.</p>
                           <button
@@ -1676,7 +1747,7 @@ const MainDashboard: React.FC = () => {
                   categories={categories}
                   selectedMonth={selectedMonth}
                   monthTransactionsCount={monthTransactionsCount}
-                  loadingData={loadingData}
+                  loadingData={isDataLoading}
                   privacyMode={privacyMode}
                   formatMonthLabel={formatMonthLabel}
                   txFilterMode={txFilterMode}
@@ -1736,6 +1807,7 @@ const MainDashboard: React.FC = () => {
                   onOpenMonthlyWrapped={() => setIsMonthlyWrappedOpen(true)}
                   globalLimit={effectiveGlobalLimit}
                   privacyMode={privacyMode}
+                  loading={isDataLoading}
                 />
               </div>
             )}

@@ -34,6 +34,7 @@ interface AnalyticsSectionProps {
   onOpenMonthlyWrapped?: () => void;
   globalLimit?: number;
   privacyMode?: boolean;
+  loading?: boolean;
 }
 
 function formatBRLGlobal(val: number | undefined, privacyMode?: boolean): string {
@@ -55,6 +56,7 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   onOpenMonthlyWrapped,
   globalLimit,
   privacyMode,
+  loading = false,
 }) => {
   // Estado para o simulador de redução de gastos reais (declarado antes de qualquer retorno condicional - Rules of Hooks)
   const [expenseModalConfig, setExpenseModalConfig] = React.useState<{
@@ -65,7 +67,41 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
     mode: 'DELIVERY',
   });
 
-  if (!analytics) return null;
+  if (loading || !analytics) {
+    return (
+      <div className="space-y-6" role="status" aria-busy="true" aria-label="Carregando gráficos e análises">
+        <div className="flex items-center gap-3 p-4 rounded-2xl bg-[#FAF8F4] dark:bg-[#102D25] border border-[#D4A94F]/45 text-xs sm:text-sm font-bold text-[#102D25] dark:text-[#E8E4D9]">
+          <span className="h-4 w-4 rounded-full border-2 border-[#D4A94F]/35 border-t-[#1C4939] dark:border-t-[#D4A94F] animate-spin shrink-0" />
+          <span>Preparando seus gráficos, ritmo de gastos e orçamentos...</span>
+        </div>
+
+        {/* Skeleton Burn Rate */}
+        <div className="card-duo-green p-4 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="h-12 w-12 rounded-xl skeleton-shimmer shrink-0" />
+            <div className="space-y-2 flex-1">
+              <div className="h-5 w-48 max-w-full rounded-md skeleton-shimmer" />
+              <div className="h-3 w-64 max-w-full rounded-md skeleton-shimmer" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="p-4 rounded-2xl bg-white/80 dark:bg-[#102D25]/80 border border-[#1C4939]/15 dark:border-[#214E3E] space-y-2.5">
+                <div className="h-3 w-24 rounded skeleton-shimmer" />
+                <div className="h-6 w-28 rounded-md skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Skeleton Gráfico de Evolução */}
+        <div className="card-duo p-4 sm:p-8 space-y-4">
+          <div className="h-5 w-44 rounded-md skeleton-shimmer" />
+          <div className="h-52 sm:h-64 rounded-2xl skeleton-shimmer" />
+        </div>
+      </div>
+    );
+  }
 
   const formatBRL = (val: number | undefined) => formatBRLGlobal(val, privacyMode);
 
